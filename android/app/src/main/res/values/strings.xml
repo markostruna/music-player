@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Afterhours</string>
+    <string name="title_activity_main">Afterhours</string>
+    <string name="package_name">com.markostruna.afterhours</string>
+    <string name="custom_url_scheme">com.markostruna.afterhours</string>
+    <string name="media_playback_notification_channel">Media playback</string>
+</resources>

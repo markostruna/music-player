@@ -1,3 +1,5 @@
+import { App } from '@capacitor/app';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DEMO_MODE } from '../utils/api-path';
@@ -11,13 +13,22 @@ import {
   PlaybackSyncApi,
 } from './playback-sync-api';
 
+interface AfterhoursPlaybackPlugin {
+  prepare(options: { sessionId: string }): Promise<void>;
+  setBackgroundPlayback(options: { active: boolean }): Promise<void>;
+  startForegroundPlayback(): Promise<void>;
+}
+
+const afterhoursPlayback = registerPlugin<AfterhoursPlaybackPlugin>('AfterhoursPlayback');
+
 @Injectable({ providedIn: 'root' })
 export class PlayerService {
   private readonly audio = new Audio();
   private readonly auth = inject(AuthState);
   private readonly library = inject(MusicLibraryApi);
   private readonly syncApi = inject(PlaybackSyncApi);
-  private readonly sessionId = crypto.randomUUID();
+  private readonly isAndroid = Capacitor.getPlatform() === 'android';
+  private readonly sessionId = this.createSessionId();
   private readonly deviceName = `${this.browserName()} on ${navigator.platform || 'device'} (${this.sessionId.slice(0, 4)})`;
   private userId: number | null = null;
   private epoch = 0;
@@ -41,6 +52,9 @@ export class PlayerService {
   private localAdvanceGeneration = 0;
   private localAdvancePending: number | null = null;
   private localAdvanceWasEnded = false;
+  private androidPlaybackPreparation: Promise<void> | null = null;
+  private androidStateChange: Promise<void> = Promise.resolve();
+  private androidBackgroundActive = false;
 
   readonly queue = signal<MusicTrack[]>([]);
   readonly currentIndex = signal(-1);
@@ -70,6 +84,29 @@ export class PlayerService {
   readonly transferPending = signal(false);
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
+    let destroyed = false;
+    let removeAppStateListener: (() => void) | null = null;
+
+    if (this.isAndroid) {
+      void App.addListener('appStateChange', (state) => {
+        this.androidStateChange = this.androidStateChange
+          .then(() => this.applyAndroidAppState(state.isActive))
+          .catch((error: unknown) => {
+            this.errorMessage.set('Android background playback could not be updated.');
+            console.error('Android background playback could not be updated.', error);
+          });
+      })
+        .then((handle) => {
+          if (destroyed) void handle.remove();
+          else removeAppStateListener = () => void handle.remove();
+        })
+        .catch((error: unknown) => {
+          this.errorMessage.set('Android background playback controls are unavailable.');
+          console.error('Android background playback controls are unavailable.', error);
+        });
+    }
+
     this.audio.preload = 'metadata';
     this.audio.volume = 0.72;
     this.audio.addEventListener('play', () => {
@@ -114,13 +151,16 @@ export class PlayerService {
     });
     const pageHide = (event: PageTransitionEvent) => {
       if (!this.isSynchronized() || this.revision < 0) return;
-      if (!event.persisted) {
+      if (!event.persisted && !(this.isAndroid && this.androidBackgroundActive)) {
         this.syncApi.leaveOnPageHide({
           sessionId: this.sessionId,
           revision: this.revision,
           action: 'leave',
           ...(this.isThisDevice()
-            ? { positionSeconds: this.safeAudioTime(), wasPlaying: !this.audio.paused }
+            ? {
+                positionSeconds: this.playbackPosition(),
+                wasPlaying: this.playbackIsActive(),
+              }
             : {}),
         });
       }
@@ -139,7 +179,9 @@ export class PlayerService {
     window.addEventListener('pagehide', pageHide);
     window.addEventListener('pageshow', pageShow);
     window.addEventListener('storage', storage);
-    inject(DestroyRef).onDestroy(() => {
+    destroyRef.onDestroy(() => {
+      destroyed = true;
+      removeAppStateListener?.();
       window.removeEventListener('pagehide', pageHide);
       window.removeEventListener('pageshow', pageShow);
       window.removeEventListener('storage', storage);
@@ -166,21 +208,34 @@ export class PlayerService {
     localStorage.setItem(this.preferenceKey(this.userId), String(enabled));
     if (!enabled) {
       const wasOwner = this.isThisDevice();
+      const wasPlaying = wasOwner && this.isPlaying();
       try {
         await this.leave();
       } finally {
-        this.endSynchronization();
-        this.syncEnabled.set(false);
-        this.localRadio = this.radioMode();
-        const track = this.currentTrack();
-        if (!wasOwner && track) {
-          this.audio.pause();
-          this.loadedTrackId = track.id;
-          this.pendingPosition = this.currentTime();
-          this.audio.src = track.streamUrl;
-          this.audio.load();
+        try {
+          if (this.isAndroid) {
+            await this.prepareAndroidPlayback();
+            await afterhoursPlayback.setBackgroundPlayback({ active: false });
+          }
+        } finally {
+          this.endSynchronization();
+          this.syncEnabled.set(false);
+          this.localRadio = this.radioMode();
+          const track = this.currentTrack();
+          if ((!wasOwner || this.isAndroid) && track) {
+            this.audio.pause();
+            this.loadedTrackId = track.id;
+            this.pendingPosition = this.currentTime();
+            this.audio.src = track.streamUrl;
+            this.audio.load();
+            if (wasPlaying) {
+              void this.audio.play().catch(() => {
+                this.errorMessage.set('Playback could not start.');
+              });
+            }
+          }
+          this.isPlaying.set(!this.audio.paused);
         }
-        this.isPlaying.set(!this.audio.paused);
       }
     } else {
       this.localRadio = null;
@@ -199,9 +254,10 @@ export class PlayerService {
     this.localAdvanceGeneration++;
     this.smartQueueAdvances.set(0);
     if (this.isSynchronized()) {
-      const positionSeconds = this.safeAudioTime();
-      const wasPlaying = !this.audio.paused;
-      if (this.isThisDevice() && !this.transferTarget) this.preparePlayback(queue[index], startPositionSeconds);
+      const positionSeconds = this.playbackPosition();
+      const wasPlaying = this.playbackIsActive();
+      if (this.isThisDevice() && !this.transferTarget && !this.isAndroid)
+        this.preparePlayback(queue[index], startPositionSeconds);
       this.sendCommand('play', {
         trackIds: queue.map((track) => track.id),
         index,
@@ -221,9 +277,10 @@ export class PlayerService {
     this.radioMode.set(null);
     this.radioGeneration++;
     if (this.isSynchronized()) {
-      const positionSeconds = this.safeAudioTime();
-      const wasPlaying = !this.audio.paused;
-      if (!this.queue().length && this.isThisDevice()) this.preparePlayback(tracks[0], 0);
+      const positionSeconds = this.playbackPosition();
+      const wasPlaying = this.playbackIsActive();
+      if (!this.queue().length && this.isThisDevice() && !this.isAndroid)
+        this.preparePlayback(tracks[0], 0);
       this.sendCommand('enqueue', {
         trackIds: tracks.map((track) => track.id),
         index: 0,
@@ -244,9 +301,10 @@ export class PlayerService {
     this.localAdvanceGeneration++;
     this.smartQueueAdvances.set(0);
     if (this.isSynchronized()) {
-      const positionSeconds = this.safeAudioTime();
-      const wasPlaying = !this.audio.paused;
-      if (this.isThisDevice() && !this.transferTarget) this.preparePlayback(this.queue()[index], 0);
+      const positionSeconds = this.playbackPosition();
+      const wasPlaying = this.playbackIsActive();
+      if (this.isThisDevice() && !this.transferTarget && !this.isAndroid)
+        this.preparePlayback(this.queue()[index], 0);
       this.sendCommand('index', { index, positionSeconds, wasPlaying });
     } else this.startIndex(index);
   }
@@ -361,7 +419,7 @@ export class PlayerService {
     this.localAdvanceGeneration++;
     if (this.isSynchronized()) {
       this.sendCommand('previous');
-    } else if (this.audio.currentTime > 3) {
+    } else if (this.playbackPosition() > 3) {
       this.audio.currentTime = 0;
       this.currentTime.set(0);
     } else if (this.suggestedTrack()) {
@@ -379,7 +437,7 @@ export class PlayerService {
   toggle(): void {
     if (!this.currentTrack()) return;
     if (this.isSynchronized()) {
-      if (!this.isPlaying() && this.isThisDevice() && !this.transferTarget) {
+      if (!this.isPlaying() && this.isThisDevice() && !this.transferTarget && !this.isAndroid) {
         void this.audio
           .play()
           .catch(() => this.errorMessage.set('Click Play to allow playback on this device.'));
@@ -472,6 +530,7 @@ export class PlayerService {
   }
 
   stop(): void {
+    this.deactivateAndroidPlayback();
     this.localAdvanceGeneration++;
     this.smartQueueAdvances.set(0);
     this.suggestedTrack.set(null);
@@ -509,6 +568,15 @@ export class PlayerService {
   }
 
   private beginSynchronization(): void {
+    if (this.timer !== null) return;
+    if (this.isAndroid) {
+      void this.prepareAndroidPlayback()
+        .then(() => afterhoursPlayback.setBackgroundPlayback({ active: true }))
+        .catch((error: unknown) => {
+          this.errorMessage.set('Android native playback could not be started.');
+          console.error('Android native playback could not be started.', error);
+        });
+    }
     this.revision = -1;
     this.positionRevision = -1;
     this.lastSuccessfulPoll = Date.now();
@@ -538,6 +606,66 @@ export class PlayerService {
     this.devices.set([]);
   }
 
+  private createSessionId(): string {
+    if (!this.isAndroid) return crypto.randomUUID();
+    const key = 'afterhours.android.playback-session';
+    const existing = localStorage.getItem(key);
+    if (existing && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existing))
+      return existing;
+    const sessionId = crypto.randomUUID();
+    localStorage.setItem(key, sessionId);
+    return sessionId;
+  }
+
+  private prepareAndroidPlayback(): Promise<void> {
+    if (!this.androidPlaybackPreparation) {
+      this.androidPlaybackPreparation = afterhoursPlayback.prepare({ sessionId: this.sessionId }).catch((error: unknown) => {
+        this.androidPlaybackPreparation = null;
+        throw error;
+      });
+    }
+    return this.androidPlaybackPreparation;
+  }
+
+  private deactivateAndroidPlayback(): void {
+    if (!this.isAndroid || !this.androidPlaybackPreparation) return;
+    void this.androidPlaybackPreparation
+      .then(() => afterhoursPlayback.setBackgroundPlayback({ active: false }))
+      .catch((error: unknown) => {
+        this.errorMessage.set('Android native playback could not be stopped.');
+        console.error('Android native playback could not be stopped.', error);
+      });
+  }
+
+  private startAndroidForegroundPlayback(): Promise<boolean> {
+    if (!this.isAndroid) return Promise.resolve(true);
+    return this.prepareAndroidPlayback()
+      .then(() => afterhoursPlayback.startForegroundPlayback())
+      .then(() => true)
+      .catch((error: unknown) => {
+        this.errorMessage.set('Android foreground playback could not be started.');
+        console.error('Android foreground playback could not be started.', error);
+        return false;
+      });
+  }
+
+  private async applyAndroidAppState(isActive: boolean): Promise<void> {
+    if (!this.isSynchronized()) return;
+
+    if (!isActive) {
+      if (this.androidBackgroundActive) return;
+      this.androidBackgroundActive = true;
+      this.audioGeneration++;
+      this.audio.pause();
+      this.endSynchronization();
+      return;
+    }
+
+    if (!this.androidBackgroundActive) return;
+    this.androidBackgroundActive = false;
+    if (this.isSynchronized()) this.beginSynchronization();
+  }
+
   private poll(): void {
     if (!this.isSynchronized() || this.pendingPoll) return;
     this.pendingPoll = true;
@@ -548,10 +676,15 @@ export class PlayerService {
         const snapshot = await this.syncApi.poll({
           sessionId: this.sessionId,
           deviceName: this.deviceName,
-          revision: this.revision,
-          positionSeconds: this.isThisDevice() ? this.safeAudioTime() : 0,
-          isPlaying: this.isThisDevice() && !this.audio.paused,
-          transferStopped: this.isThisDevice() && this.transferTarget !== null && this.audio.paused,
+          // The native Media3 player reports Android playback position and state.
+          revision: this.isAndroid ? -1 : this.revision,
+          positionSeconds: this.isThisDevice() ? this.playbackPosition() : 0,
+          isPlaying: this.isThisDevice() && this.playbackIsActive(),
+          transferStopped:
+            !this.isAndroid &&
+            this.isThisDevice() &&
+            this.transferTarget !== null &&
+            this.audio.paused,
           playId: this.loadedPlayId,
         });
         if (epoch !== this.epoch) return;
@@ -572,6 +705,15 @@ export class PlayerService {
   }
 
   private sendCommand(action: string, values: Partial<PlaybackCommand> = {}): void {
+    const startsPlayback =
+      ['play', 'index', 'next', 'previous'].includes(action) ||
+      (action === 'toggle' && !this.isPlaying()) ||
+      (action === 'transfer' &&
+        values.targetSessionId === this.sessionId &&
+        values.startPlaying === true);
+    const foregroundStartup = startsPlayback && this.isAndroid
+      ? this.startAndroidForegroundPlayback()
+      : null;
     if (
       ['play', 'index', 'next', 'previous', 'ended'].includes(action) &&
       this.seekTimer !== null
@@ -582,6 +724,7 @@ export class PlayerService {
     const epoch = this.epoch;
     this.schedule(async () => {
       if (epoch !== this.epoch || !this.isSynchronized()) return;
+      if (foregroundStartup && !(await foregroundStartup)) return;
       if (
         (action === 'ended' || action === 'failed') &&
         values.expectedPlayId !== this.loadedPlayId
@@ -594,7 +737,10 @@ export class PlayerService {
           revision: this.revision,
           action,
           ...(this.isThisDevice() && action !== 'seek'
-            ? { positionSeconds: this.safeAudioTime(), wasPlaying: !this.audio.paused }
+            ? {
+                positionSeconds: this.playbackPosition(),
+                wasPlaying: this.playbackIsActive(),
+              }
             : {}),
           ...values,
         });
@@ -607,7 +753,7 @@ export class PlayerService {
           this.poll();
           return;
         }
-        if (this.isThisDevice()) this.audio.pause();
+        if (this.isThisDevice() && !this.isAndroid) this.audio.pause();
         throw error;
       }
       if (epoch === this.epoch) {
@@ -626,7 +772,10 @@ export class PlayerService {
         revision: this.revision,
         action: 'leave',
         ...(this.isThisDevice()
-          ? { positionSeconds: this.safeAudioTime(), wasPlaying: !this.audio.paused }
+          ? {
+              positionSeconds: this.playbackPosition(),
+              wasPlaying: this.playbackIsActive(),
+            }
           : {}),
       });
     });
@@ -677,6 +826,14 @@ export class PlayerService {
     this.isPlaying.set(snapshot.isPlaying);
     this.currentTime.set(snapshot.positionSeconds);
     this.duration.set(this.currentTrack()?.durationSeconds ?? 0);
+
+    if (this.isAndroid) {
+      if (!this.audio.paused) {
+        this.audioGeneration++;
+        this.audio.pause();
+      }
+      return;
+    }
 
     if (this.owner !== this.sessionId || this.transferTarget !== null) {
       if (wasOwner || !this.audio.paused) {
@@ -743,6 +900,14 @@ export class PlayerService {
 
   private safeAudioTime(): number {
     return Number.isFinite(this.audio.currentTime) ? Math.max(0, this.audio.currentTime) : 0;
+  }
+
+  private playbackPosition(): number {
+    return this.isAndroid && this.isSynchronized() ? this.currentTime() : this.safeAudioTime();
+  }
+
+  private playbackIsActive(): boolean {
+    return this.isAndroid && this.isSynchronized() ? this.isPlaying() : !this.audio.paused;
   }
 
   private startIndex(index: number, startPositionSeconds = 0): void {

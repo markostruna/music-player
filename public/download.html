@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10120f" />
+    <title>Download Afterhours</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+        background: #10120f;
+        color: #f5f2e9;
+      }
+
+      body {
+        box-sizing: border-box;
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 48px 24px;
+      }
+
+      h1,
+      h2 {
+        color: #e5b967;
+      }
+
+      section {
+        margin: 28px 0;
+        padding: 24px;
+        border: 1px solid #45453e;
+        border-radius: 16px;
+      }
+
+      a {
+        color: #e5b967;
+      }
+
+      .button {
+        display: inline-block;
+        margin: 8px 12px 8px 0;
+        padding: 12px 18px;
+        border-radius: 8px;
+        background: #e5b967;
+        color: #10120f;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      #install-app[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <a href="./">Back to Afterhours</a>
+    <h1>Listen on your devices</h1>
+    <p>These apps connect to your Afterhours server. Sign in with your existing library account.</p>
+
+    <section>
+      <h2>Windows and macOS</h2>
+      <p>Download the desktop installer for your computer.</p>
+      <a class="button" href="https://github.com/markostruna/music-player/releases/latest/download/Afterhours-x64.exe">
+        Download for Windows
+      </a>
+      <a class="button" href="https://github.com/markostruna/music-player/releases/latest/download/Afterhours-universal.dmg">
+        Download for macOS
+      </a>
+      <p>Unsigned releases may require you to confirm that you trust the app in your operating system's security settings.</p>
+    </section>
+
+    <section>
+      <h2>Install from this page</h2>
+      <p>On Android or a supported desktop browser, install the web app from the browser menu. On iPhone or iPad, use Share, then Add to Home Screen.</p>
+      <button class="button" id="install-app" type="button" hidden>Install Afterhours</button>
+      <a class="button" href="./">Open Afterhours</a>
+    </section>
+
+    <section>
+      <h2>Android Auto</h2>
+      <p>The Android app includes Android Auto media browsing and playback. A signed public Android release still needs Play Store setup; install the Android project with Android Studio for testing.</p>
+      <a href="https://github.com/markostruna/music-player/actions/workflows/android.yml">View Android test builds</a>
+    </section>
+
+    <script>
+      let installPrompt;
+      const installButton = document.querySelector('#install-app');
+
+      window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        installPrompt = event;
+        installButton.hidden = false;
+      });
+
+      installButton.addEventListener('click', async () => {
+        if (!installPrompt) return;
+        await installPrompt.prompt();
+        installPrompt = null;
+        installButton.hidden = true;
+      });
+    </script>
+  </body>
+</html>

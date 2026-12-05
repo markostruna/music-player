@@ -1,0 +1,24 @@
+{
+  "name": "Afterhours Music Player",
+  "short_name": "Afterhours",
+  "description": "Your personal music library.",
+  "start_url": "/music-player/",
+  "scope": "/music-player/",
+  "display": "standalone",
+  "background_color": "#10120f",
+  "theme_color": "#10120f",
+  "icons": [
+    {
+      "src": "favicon.ico",
+      "sizes": "any",
+      "type": "image/x-icon",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/afterhours.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
