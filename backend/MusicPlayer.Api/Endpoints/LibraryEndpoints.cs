@@ -228,11 +228,12 @@ public static class LibraryEndpoints
                 null or "" or "track" => CoverImageVariant.Track,
                 "tile" => CoverImageVariant.Tile,
                 "album" => CoverImageVariant.Album,
+                "large" => CoverImageVariant.Large,
                 _ => (CoverImageVariant?)null,
             };
             if (!coverVariant.HasValue)
             {
-                return TypedResults.BadRequest("Cover variant must be tile, track, or album.");
+                return TypedResults.BadRequest("Cover variant must be tile, track, album, or large.");
             }
 
             var image = await music.ResolveCoverAsync(trackId, cancellationToken, coverVariant.Value);

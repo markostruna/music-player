@@ -17,6 +17,7 @@ public sealed class ImageWebpService
         ("tile", 184),
         ("track", 42),
         ("album", 200),
+        ("large", 800),
     ];
     private static readonly (string Variant, int Size)[] ArtistVariants =
     [

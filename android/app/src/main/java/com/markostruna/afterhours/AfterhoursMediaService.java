@@ -736,7 +736,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
     }
 
     private MediaItem toMediaItem(JSONObject track) throws JSONException {
-        return toMediaItem(track, "track");
+        return toMediaItem(track, "large");
     }
 
     private MediaItem toMediaItem(JSONObject track, String artworkVariant) throws JSONException {
@@ -867,7 +867,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         for (int index = 0; index < albumTracks.length(); index++) {
             JSONObject track = albumTracks.getJSONObject(index);
             if (track.getInt("id") == trackId) {
-                MediaItem item = toMediaItem(track, "track");
+                MediaItem item = toMediaItem(track, "large");
                 rememberTrack(item);
                 return item;
             }

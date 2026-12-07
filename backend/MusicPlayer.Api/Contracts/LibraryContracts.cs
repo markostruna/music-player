@@ -34,6 +34,7 @@ public enum CoverImageVariant
     Tile,
     Track,
     Album,
+    Large,
 }
 
 public enum ArtistImageVariant

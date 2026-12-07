@@ -27,7 +27,7 @@ public sealed class ImageWebpServiceTests
 
             Assert.Equal("image/webp", tile.ContentType);
             Assert.Equal((184, 184), GetDimensions(tile.Data));
-            AssertVariantDimensions(cacheDirectory, 42, 184, 200);
+            AssertVariantDimensions(cacheDirectory, 42, 184, 200, 800);
 
             var tileCachePath = Directory.EnumerateFiles(cacheDirectory, "*-tile.webp").Single();
             File.Delete(tileCachePath);
@@ -37,7 +37,7 @@ public sealed class ImageWebpServiceTests
                 CancellationToken.None);
 
             Assert.Equal((42, 42), GetDimensions(track.Data));
-            AssertVariantDimensions(cacheDirectory, 42, 184, 200);
+            AssertVariantDimensions(cacheDirectory, 42, 184, 200, 800);
         }
         finally
         {
