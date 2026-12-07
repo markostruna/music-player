@@ -31,9 +31,9 @@ jobs:
         shell: bash
         run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
       - if: matrix.platform == 'windows'
-        run: npm run desktop:dist -- --win --config.directories.output=${{ runner.temp }}\afterhours-desktop
+        run: npm run desktop:dist -- --win --publish never --config.directories.output=${{ runner.temp }}\afterhours-desktop
       - if: matrix.platform == 'macos'
-        run: npm run desktop:dist -- --mac
+        run: npm run desktop:dist -- --mac --publish never
       - uses: actions/upload-artifact@v4
         if: matrix.platform == 'windows'
         with:
