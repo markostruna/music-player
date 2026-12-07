@@ -1,6 +1,6 @@
 # MusicPlayer
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.0.
+This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
 
 ## Development server
 
@@ -175,6 +175,39 @@ sample. API responses and supported edits are simulated in memory and reset on
 reload. Scans are simulated; external metadata refresh, remote image URLs, and
 moving actual files are unavailable. No real accounts, music files, or backend
 data are modified. Normal `npm start` and `npm run build` still use the real API.
+
+## Installable Apps And Android Auto
+
+The website remains available at `https://tusvob.ddns.net/music-player/`. Its
+**Get the app** link opens the install/download page. Browsers that support
+web-app installation can install the existing client from that page.
+
+The Windows and macOS desktop shells use Electron and open the same HTTPS
+client, preserving the existing sign-in flow. Build locally with
+`npm run desktop:dist`; `npm run desktop` runs the shell during development.
+Push a version tag such as `v1.0.0` to build Windows and universal macOS
+installers and publish them as GitHub Release assets. These installers are not
+code-signed or notarized yet, so the operating system may ask you to confirm
+that you trust them.
+
+The Android shell uses Capacitor and Media3's `MediaLibraryService` for Android
+Auto browsing, search, streaming, and synchronized playback. It also continues
+phone playback using the native Media3 player whenever playback synchronization
+is enabled (the default), including while the app is visible. This lets Android
+start its media foreground service before the app loses focus and provides
+Android's media notification and lock-screen controls.
+Sign in on the phone before using Android Auto. A debug APK can be downloaded from the
+**Build Android Auto app** workflow's artifacts after a successful run. Debug
+builds are for testing and sideloading only; publishing a signed release
+through Google Play requires an app-signing key and a Play developer account.
+
+The live client URL is configured in `capacitor.config.ts` and is also the
+default `afterhoursAppUrl` in `android/app/build.gradle`. Update both when
+deploying the client on a different HTTPS host. The Android service derives
+the `/music-api` endpoint from that host. The Android app loads the Angular
+client from the hosted URL at runtime, so client-side changes must also be
+deployed to the server's `/music-player/` web root; rebuilding the APK alone
+does not update the web code used by an installed app.
 
 ## XAMPP Hosting
 

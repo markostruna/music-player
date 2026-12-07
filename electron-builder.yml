@@ -1,0 +1,23 @@
+appId: com.markostruna.afterhours
+productName: Afterhours
+directories:
+  output: release
+files:
+  - electron/**/*
+  - package.json
+artifactName: Afterhours-${arch}.${ext}
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target:
+    - target: dmg
+      arch:
+        - universal
+  category: public.app-category.music
