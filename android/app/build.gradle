@@ -13,8 +13,9 @@ android {
     defaultConfig {
         applicationId "com.markostruna.afterhours"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Minutes since the epoch keep versionCode increasing so each build can upgrade the previous one.
+        versionCode Long.valueOf(System.currentTimeMillis().intdiv(60000L)).intValue()
+        versionName project.findProperty("afterhoursVersionName") ?: "1.0"
         def afterhoursAppUrl = project.findProperty("afterhoursAppUrl") ?: "https://tusvob.ddns.net/music-player/"
         buildConfigField "String", "AFTERHOURS_APP_URL", "\"${afterhoursAppUrl}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
@@ -27,7 +28,23 @@ android {
     buildFeatures {
         buildConfig true
     }
+    signingConfigs {
+        afterhours {
+            def keystorePath = project.findProperty("afterhoursKeystore")
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword project.findProperty("afterhoursKeystorePassword")
+                keyAlias project.findProperty("afterhoursKeyAlias")
+                keyPassword project.findProperty("afterhoursKeyPassword")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (project.findProperty("afterhoursKeystore")) {
+                signingConfig signingConfigs.afterhours
+            }
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

@@ -36,7 +36,19 @@ jobs:
       - run: npm run build
       - run: npx cap sync android
       - run: chmod +x android/gradlew
+      - name: Restore signing key
+        env:
+          AFTERHOURS_KEYSTORE_BASE64: ${{ secrets.AFTERHOURS_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$AFTERHOURS_KEYSTORE_BASE64" ]; then
+            echo "$AFTERHOURS_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/afterhours.keystore"
+            echo "ORG_GRADLE_PROJECT_afterhoursKeystore=$RUNNER_TEMP/afterhours.keystore" >> "$GITHUB_ENV"
+          fi
       - run: android/gradlew -p android :app:assembleDebug --no-daemon
+        env:
+          ORG_GRADLE_PROJECT_afterhoursKeystorePassword: ${{ secrets.AFTERHOURS_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_afterhoursKeyAlias: afterhours
+          ORG_GRADLE_PROJECT_afterhoursKeyPassword: ${{ secrets.AFTERHOURS_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: afterhours-android-auto-debug
