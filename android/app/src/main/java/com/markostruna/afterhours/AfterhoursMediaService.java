@@ -790,6 +790,22 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         }
     }
 
+    // Load the current and neighbouring covers up front so the lock screen never shows an empty picture.
+    private void prefetchQueueArtwork(JSONArray queueJson, int currentIndex, @Nullable JSONObject suggestion) {
+        List<String> urls = new ArrayList<>();
+        if (suggestion != null) {
+            urls.add(artworkUrl(suggestion.optString("coverUrl"), "large"));
+        }
+        int center = Math.max(0, currentIndex);
+        for (int index = Math.max(0, center - 1); index <= Math.min(queueJson.length() - 1, center + 2); index++) {
+            JSONObject track = queueJson.optJSONObject(index);
+            if (track != null) {
+                urls.add(artworkUrl(track.optString("coverUrl"), "large"));
+            }
+        }
+        prefetchArtwork(urls);
+    }
+
     private void prefetchArtwork(Collection<String> urls) {
         List<Callable<Void>> downloads = new ArrayList<>();
         for (String url : new java.util.LinkedHashSet<>(urls)) {
@@ -811,11 +827,17 @@ public final class AfterhoursMediaService extends MediaLibraryService {
     }
 
     private void downloadArtwork(String url) {
+        for (int attempt = 0; attempt < 3 && artworkCache.get(url) == null && !missingArtwork.contains(url); attempt++) {
+            downloadArtworkOnce(url);
+        }
+    }
+
+    private void downloadArtworkOnce(String url) {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setConnectTimeout(8000);
-            connection.setReadTimeout(10000);
+            connection.setReadTimeout(15000);
             String cookie = CookieManager.getInstance().getCookie(url);
             if (cookie != null && !cookie.isEmpty()) {
                 connection.setRequestProperty("Cookie", cookie);
@@ -906,6 +928,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         if (queueJson == null || queueJson.length() == 0) {
             throw new IOException("The music server returned an empty queue.");
         }
+        prefetchQueueArtwork(queueJson, response.optInt("currentIndex", 0), null);
         List<MediaItem> queue = new ArrayList<>(queueJson.length());
         List<Integer> queueIds = new ArrayList<>(queueJson.length());
         for (int index = 0; index < queueJson.length(); index++) {
@@ -957,6 +980,9 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         if (queueJson == null || queueJson.length() == 0) {
             return;
         }
+        int currentIndex = snapshot.optInt("currentIndex", -1);
+        JSONObject suggestion = snapshot.optJSONObject("suggestedTrack");
+        prefetchQueueArtwork(queueJson, currentIndex, suggestion);
         List<MediaItem> queue = new ArrayList<>(queueJson.length());
         List<Integer> queueIds = new ArrayList<>(queueJson.length());
         for (int index = 0; index < queueJson.length(); index++) {
@@ -964,9 +990,6 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             queue.add(toMediaItem(track));
             queueIds.add(track.getInt("id"));
         }
-
-        int currentIndex = snapshot.optInt("currentIndex", -1);
-        JSONObject suggestion = snapshot.optJSONObject("suggestedTrack");
         if (suggestion != null) {
             // A smart-shuffle suggestion is playing instead of the queued track.
             queue = new ArrayList<>(java.util.Collections.singletonList(toMediaItem(suggestion)));
