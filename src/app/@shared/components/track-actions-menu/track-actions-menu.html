@@ -1,0 +1,78 @@
+<div class="track-actions" (keydown.escape)="closeMenu()">
+  <button
+    class="track-menu-toggle"
+    type="button"
+    [attr.aria-label]="'More actions for ' + track().title"
+    [attr.aria-controls]="'track-menu-' + menuId()"
+    [attr.aria-expanded]="menu() !== null"
+    aria-haspopup="menu"
+    (click)="toggleMenu($event)"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.7" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.7" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.7" fill="currentColor" />
+    </svg>
+  </button>
+
+  @if (menu(); as openMenu) {
+    <div class="track-menu-backdrop" aria-hidden="true" (click)="closeMenu()"></div>
+    <div
+      class="track-action-menu"
+      [attr.id]="'track-menu-' + menuId()"
+      [attr.aria-label]="track().title + ' actions'"
+      [style.left.px]="openMenu.left"
+      [style.top.px]="openMenu.top"
+      [style.width.px]="openMenu.width"
+      role="menu"
+    >
+      <button type="button" role="menuitem" (click)="play()">Play</button>
+      <button type="button" role="menuitem" (click)="enqueue()">Enqueue</button>
+      <button
+        type="button"
+        class="track-submenu-trigger"
+        role="menuitem"
+        [attr.aria-controls]="'track-playlist-menu-' + menuId()"
+        [attr.aria-expanded]="playlistMenu() !== null"
+        aria-haspopup="menu"
+        (click)="togglePlaylistMenu()"
+      >
+        Add to playlist
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </button>
+    </div>
+
+    @if (playlistMenu(); as playlistMenuPosition) {
+      <div
+        class="track-action-menu track-playlist-menu"
+        [attr.id]="'track-playlist-menu-' + menuId()"
+        [attr.aria-label]="'Add ' + track().title + ' to playlist'"
+        [style.left.px]="playlistMenuPosition.left"
+        [style.top.px]="playlistMenuPosition.top"
+        [style.width.px]="playlistMenuPosition.width"
+        role="menu"
+      >
+        @if (playlistsLoading()) {
+          <span class="track-menu-message" role="status">Loading playlists…</span>
+        } @else if (playlistItems().length) {
+          @for (playlist of playlistItems(); track playlist.id) {
+            <button
+              type="button"
+              role="menuitem"
+              [disabled]="addingTrack()"
+              (click)="addToPlaylist(playlist.id)"
+            >
+              {{ playlist.name }}
+            </button>
+          }
+        } @else {
+          <span class="track-menu-message">
+            {{ playlistError() ? 'Playlists could not be loaded.' : 'No playlists available.' }}
+          </span>
+        }
+      </div>
+    }
+  }
+</div>

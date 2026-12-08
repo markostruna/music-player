@@ -11,12 +11,12 @@ import {
   MusicLibraryApi,
   MusicTrack,
 } from '@shared/services/music-library-api';
-import { PlayerService } from '@shared/services/player.service';
 import { LibraryOperationTracker } from '@shared/services/library-operation-tracker';
 import { PlaybackSyncApi } from '@shared/services/playback-sync-api';
 import { DEMO_MODE } from '@shared/utils/api-path';
 import { BUILT_IN_PLAYLISTS, playlistBackgroundUrl, PlaylistService } from '@shared/services/playlist.service';
 import { genreSourceClass, genreSourceLabel } from '@shared/utils/genre-source';
+import { TrackTile } from '@shared/components/track-tile/track-tile';
 
 const HOME_COLLECTION_SIZE = 6;
 
@@ -28,14 +28,13 @@ interface PlayedTrack {
 
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink, AlbumTile, ArtistTile],
+  imports: [RouterLink, AlbumTile, ArtistTile, TrackTile],
   templateUrl: './home-page.html',
   styleUrl: './home-page.scss',
 })
 export class HomePage implements OnInit {
   private readonly library = inject(MusicLibraryApi);
   private readonly store = inject(LibraryStore);
-  private readonly player = inject(PlayerService);
   private readonly operations = inject(LibraryOperationTracker);
   private readonly playback = inject(PlaybackSyncApi);
   private readonly playlistService = inject(PlaylistService);
@@ -49,10 +48,12 @@ export class HomePage implements OnInit {
   readonly playlistBackgroundUrl = playlistBackgroundUrl;
   readonly playlists = this.playlistService.playlists;
   readonly playlistsError = signal('');
+  readonly playlistsLoading = signal(false);
   readonly recentAlbums = signal<AlbumSummary[]>([]);
   readonly artists = signal<ArtistSummary[]>([]);
   readonly tracks = signal<MusicTrack[]>([]);
   readonly genres = signal<GenreSource[]>([]);
+  readonly genresExpanded = signal(false);
   readonly genreSourceClass = genreSourceClass;
   readonly genreSourceLabel = genreSourceLabel;
   readonly genresError = signal('');
@@ -89,7 +90,10 @@ export class HomePage implements OnInit {
 
   ngOnInit(): void {
     void this.loadHomeCollections();
-    void this.playlistService.load().catch(() => this.playlistsError.set('Playlists could not be loaded.'));
+    this.playlistsLoading.set(true);
+    void this.playlistService.load()
+      .catch(() => this.playlistsError.set('Playlists could not be loaded.'))
+      .finally(() => this.playlistsLoading.set(false));
     if (!DEMO_MODE) {
       void this.loadStatistics();
       const timer = setInterval(() => {
@@ -190,15 +194,8 @@ export class HomePage implements OnInit {
     this.store.collectionView.set(view);
   }
 
-  playTrack(track: MusicTrack): void {
-    this.player.play([track], 0);
+  toggleGenres(): void {
+    this.genresExpanded.update((expanded) => !expanded);
   }
 
-  resumeTrack(item: PlayedTrack): void {
-    this.player.play([item.track], 0, item.positionSeconds);
-  }
-
-  progress(item: PlayedTrack): number {
-    return Math.max(0, Math.min(100, item.positionSeconds / item.track.durationSeconds * 100));
-  }
 }

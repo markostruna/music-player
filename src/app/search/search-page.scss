@@ -1,5 +1,12 @@
 @use '../@shared/components/genre-source';
 
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 0 auto;
+}
+
 .search-filters {
   display: flex;
   flex-wrap: wrap;

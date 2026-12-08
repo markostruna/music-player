@@ -10,7 +10,8 @@ import { PlaylistService } from '@shared/services/playlist.service';
 import { HomePage } from './home-page';
 
 describe('HomePage recently added albums', () => {
-  it('shows all four fixed playlists and at most eight personal playlists', async () => {
+  it('shows playlists and a collapsible preview of genres', async () => {
+    const homeTrack = { id: 21, title: 'Home song', artist: 'Artist', album: 'Album', coverUrl: '' };
     const playlists = signal(Array.from({ length: 10 }, (_, index) => ({
       id: index + 1, name: `List ${index + 1}`, tracks: [], unavailableTrackCount: 0, backgroundId: index === 0 ? 20 : 1,
     })));
@@ -19,7 +20,7 @@ describe('HomePage recently added albums', () => {
       providers: [
         provideRouter([]),
         { provide: LibraryStore, useValue: { collectionView: signal('albums') } },
-        { provide: PlayerService, useValue: {} },
+        { provide: PlayerService, useValue: { currentTrack: signal(null), isPlaying: signal(false), play: vi.fn(), enqueue: vi.fn() } },
         { provide: PlaylistService, useValue: { playlists, load: async () => {} } },
         { provide: PlaybackSyncApi, useValue: { statistics: async () => ({ recentlyPlayed: [], continueListening: [] }) } },
         { provide: LibraryOperationTracker, useValue: { operation: signal(null) } },
@@ -28,15 +29,18 @@ describe('HomePage recently added albums', () => {
             { name: 'Rock', fromTags: true, fromAnalysis: true },
             { name: 'Jazz', fromTags: true, fromAnalysis: false },
             { name: 'Pop', fromTags: false, fromAnalysis: true },
+            { name: 'Blues', fromTags: true, fromAnalysis: false },
+            { name: 'Country', fromTags: false, fromAnalysis: true },
           ],
           listRecentAlbums: async () => [], listAlbumPage: async () => ({ items: [] }),
-          listArtistPage: async () => ({ items: [] }), listTrackPage: async () => ({ items: [] }),
+          listArtistPage: async () => ({ items: [] }), listTrackPage: async () => ({ items: [homeTrack] }),
         } },
       ],
     });
     const fixture = TestBed.createComponent(HomePage);
     fixture.detectChanges();
     await fixture.whenStable();
+    await fixture.componentInstance.loadHomeCollections();
     fixture.detectChanges();
     const section = fixture.nativeElement.querySelector('[aria-labelledby="home-playlists-heading"]') as HTMLElement;
     expect(section.querySelectorAll('.home-playlist')).toHaveLength(12);
@@ -48,12 +52,32 @@ describe('HomePage recently added albums', () => {
     expect(artwork[0].getAttribute('src')).toContain('random-albums.webp');
     expect(artwork[4].getAttribute('src')).toContain('background-20.webp');
     const genres = fixture.nativeElement.querySelector('[aria-labelledby="home-genres-heading"]') as HTMLElement;
-    expect(genres.querySelectorAll('a')).toHaveLength(4);
+    expect(genres.querySelectorAll('.home-genres a')).toHaveLength(3);
     expect(genres.textContent).toContain('Rock');
     expect(genres.querySelector('.genre-source--both')?.textContent).toContain('ID3 / tags + analyzed');
     expect(genres.querySelector('.genre-source--tags')?.textContent).toContain('ID3 / tags');
     expect(genres.querySelector('.genre-source--analysis')?.textContent).toContain('Analyzed');
     expect(genres.querySelector('.genre-source--both')?.getAttribute('href')).toContain('genre=Rock');
+    const expandGenres = genres.querySelector('.home-genres-more') as HTMLButtonElement;
+    expect(expandGenres.textContent?.trim()).toBe('+2 more');
+    expect(expandGenres.getAttribute('aria-expanded')).toBe('false');
+    expandGenres.click();
+    fixture.detectChanges();
+    expect(genres.querySelectorAll('.home-genres a')).toHaveLength(5);
+    expect(expandGenres.textContent?.trim()).toBe('Show less');
+    expect(expandGenres.getAttribute('aria-expanded')).toBe('true');
+    expandGenres.click();
+    fixture.detectChanges();
+    expect(genres.querySelectorAll('.home-genres a')).toHaveLength(3);
+
+    const homeTracks = fixture.nativeElement.querySelector('[aria-labelledby="home-tracks-heading"]') as HTMLElement;
+    (homeTracks.querySelector('.track-menu-toggle') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(homeTracks.querySelector('.track-action-menu')?.textContent).toContain('Enqueue');
+    (homeTracks.querySelector('.track-submenu-trigger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(homeTracks.querySelectorAll('.track-playlist-menu button')).toHaveLength(10);
+    expect(homeTracks.querySelector('.track-playlist-menu')?.textContent).toContain('List 10');
   });
 
   it('renders the seven returned albums and refreshes after a library operation', async () => {
@@ -75,7 +99,7 @@ describe('HomePage recently added albums', () => {
       providers: [
         provideRouter([]),
         { provide: LibraryStore, useValue: { collectionView: signal('albums') } },
-        { provide: PlayerService, useValue: {} },
+        { provide: PlayerService, useValue: { currentTrack: signal(null), isPlaying: signal(false), play: vi.fn(), enqueue: vi.fn() } },
         { provide: PlaylistService, useValue: { playlists: signal([]), load: async () => {} } },
         { provide: PlaybackSyncApi, useValue: { statistics: async () => ({ recentlyPlayed: [], continueListening: [] }) } },
         { provide: LibraryOperationTracker, useValue: { operation } },
@@ -124,7 +148,7 @@ describe('HomePage recently added albums', () => {
       providers: [
         provideRouter([]),
         { provide: LibraryStore, useValue: { collectionView: signal('albums') } },
-        { provide: PlayerService, useValue: { play } },
+        { provide: PlayerService, useValue: { currentTrack: signal(null), isPlaying: signal(false), play, enqueue: vi.fn() } },
         { provide: PlaylistService, useValue: { playlists: signal([]), load: async () => {} } },
         { provide: LibraryOperationTracker, useValue: { operation: signal(null) } },
         { provide: PlaybackSyncApi, useValue: { statistics: async () => ({ recentlyPlayed: [completed], continueListening: [item] }) } },

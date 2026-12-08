@@ -1,0 +1,108 @@
+:host {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.track-actions {
+  position: absolute;
+  inset: 0;
+}
+
+.track-menu-toggle {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  z-index: 1;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  transform: translateY(-50%);
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 25%);
+  color: #fff;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.track-menu-toggle:hover,
+.track-menu-toggle:focus-visible {
+  background: rgb(0 0 0 / 50%);
+}
+
+.track-menu-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.track-menu-backdrop {
+  position: fixed;
+  z-index: 29;
+  inset: 0;
+  pointer-events: auto;
+}
+
+.track-action-menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 24%);
+  pointer-events: auto;
+}
+
+.track-action-menu button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+.track-action-menu button:hover,
+.track-action-menu button:focus-visible {
+  background: var(--surface-hover);
+}
+
+.track-action-menu button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.track-action-menu button svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.track-playlist-menu {
+  z-index: 31;
+}
+
+.track-menu-message {
+  padding: 9px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}

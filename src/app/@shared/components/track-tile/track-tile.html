@@ -1,0 +1,44 @@
+<article
+  class="track-tile"
+  [style.--tile-cover]="'url(&quot;' + track().coverUrl + '&quot;)'"
+  [class.now-playing]="currentTrack()?.id === track().id && isPlaying()"
+  [class.menu-open]="menuOpen()"
+>
+  <button class="track-tile-button" type="button" (click)="play()">
+    <span class="track-tile-art">
+      <img
+        [src]="track().coverUrl"
+        [alt]="track().album + ' artwork'"
+        (error)="$any($event.target).style.visibility = 'hidden'"
+      />
+    </span>
+    <span class="track-tile-copy">
+      <strong>{{ track().title }}</strong>
+      <small>{{ subtitle() ?? track().artist + ' · ' + track().album }}</small>
+    </span>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m8 5 12 7-12 7V5Z" />
+    </svg>
+  </button>
+  <app-track-actions-menu
+    [track]="track()"
+    [menuId]="menuId()"
+    [resumePositionSeconds]="resumePositionSeconds()"
+    [playlistsLoading]="playlistsLoading()"
+    [playlistError]="playlistError()"
+    (menuOpenChange)="menuOpen.set($event)"
+    (actionError)="actionError.emit($event)"
+  />
+  @if (progressPercent() !== null) {
+    <span
+      class="track-tile-progress"
+      role="progressbar"
+      aria-label="Track progress"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      [attr.aria-valuenow]="progressPercent()"
+    >
+      <span [style.width.%]="progressPercent() ?? 0"></span>
+    </span>
+  }
+</article>

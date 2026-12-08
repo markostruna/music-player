@@ -59,9 +59,12 @@ describe('SearchPage', () => {
     (fixture.nativeElement.querySelector('.track-tile-button') as HTMLButtonElement).click();
     expect(play).toHaveBeenCalledWith([track], 0);
 
-    const select = fixture.nativeElement.querySelector('select[aria-label="Add Song to playlist"]') as HTMLSelectElement;
-    select.value = '5';
-    select.dispatchEvent(new Event('change'));
+    (fixture.nativeElement.querySelector('.track-menu-toggle') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.track-submenu-trigger') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.track-playlist-menu button') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(get).toHaveBeenCalledWith(5);
     expect(update).toHaveBeenCalledWith({ ...playlist, tracks: [track] });

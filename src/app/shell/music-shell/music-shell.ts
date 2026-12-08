@@ -70,6 +70,8 @@ export class MusicShell {
         return this.activeSection();
       case 'admin':
         return 'Manage library';
+      case 'search':
+        return 'Search tracks';
       case 'playlists':
       case 'playlists/:id':
         return 'Playlists';

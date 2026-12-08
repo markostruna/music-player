@@ -49,11 +49,23 @@
       <a class="see-all" routerLink="/search">Search tracks</a>
     </div>
     @if (genresError()) { <p class="empty-state" role="alert">{{ genresError() }}</p> }
-    <div class="home-genres">
-      @for (genre of genres(); track genre.name) {
+    <div class="home-genres" id="home-genres-list">
+      @for (genre of genres().slice(0, genresExpanded() ? genres().length : 3); track genre.name) {
         <a routerLink="/search" [queryParams]="{ genre: genre.name }" [class]="genreSourceClass(genre)">
           {{ genre.name }} <small>{{ genreSourceLabel(genre) }}</small>
         </a>
+      }
+      @if (genres().length > 3) {
+        <button
+          class="home-genres-more"
+          type="button"
+          [attr.aria-expanded]="genresExpanded()"
+          aria-controls="home-genres-list"
+          [attr.aria-label]="genresExpanded() ? 'Show fewer genres' : 'Show all ' + genres().length + ' genres'"
+          (click)="toggleGenres()"
+        >
+          {{ genresExpanded() ? 'Show less' : '+' + (genres().length - 3) + ' more' }}
+        </button>
       }
     </div>
   </section>
@@ -78,28 +90,16 @@
         @if (section.items.length) {
           <div class="home-track-grid">
             @for (item of section.items; track item.track.id) {
-              <button
-                class="home-track-tile"
-                type="button"
-                [style.--tile-cover]="'url(&quot;' + item.track.coverUrl + '&quot;)'"
-                (click)="section.resume ? resumeTrack(item) : playTrack(item.track)"
-              >
-                <span class="home-track-art">
-                  <img [src]="item.track.coverUrl" [alt]="item.track.album + ' artwork'"
-                    (error)="$any($event.target).style.visibility = 'hidden'" />
-                </span>
-                <span class="home-track-copy">
-                  <strong>{{ item.track.title }}</strong>
-                  <small>{{ item.track.artist }} · {{ item.playCount }} {{ item.playCount === 1 ? 'play' : 'plays' }}</small>
-                </span>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z" /></svg>
-                @if (section.resume && item.track.durationSeconds > 0 && item.positionSeconds > 0 && item.positionSeconds < item.track.durationSeconds) {
-                  <span class="home-track-progress" role="progressbar" aria-label="Track progress"
-                    aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="progress(item)">
-                    <span [style.width.%]="progress(item)"></span>
-                  </span>
-                }
-              </button>
+              <app-track-tile
+                [track]="item.track"
+                [menuId]="section.id + '-' + item.track.id"
+                [subtitle]="item.track.artist + ' · ' + item.playCount + ' ' + (item.playCount === 1 ? 'play' : 'plays')"
+                [resumePositionSeconds]="section.resume ? item.positionSeconds : 0"
+                [progressPositionSeconds]="section.resume ? item.positionSeconds : null"
+                [playlistsLoading]="playlistsLoading()"
+                [playlistError]="playlistsError()"
+                (actionError)="playlistsError.set($event)"
+              />
             }
           </div>
         } @else if (statisticsLoading()) {
@@ -254,35 +254,21 @@
     @if (tracks().length) {
       <div class="home-track-grid">
         @for (track of tracks(); track track.id) {
-          <button
-            class="home-track-tile"
-            type="button"
-            [style.--tile-cover]="'url(&quot;' + track.coverUrl + '&quot;)'"
-            (click)="playTrack(track)"
-          >
-            <span class="home-track-art">
-              <img
-                [src]="track.coverUrl"
-                [alt]="track.album + ' artwork'"
-                (error)="$any($event.target).style.visibility = 'hidden'"
-              />
-            </span>
-            <span class="home-track-copy">
-              <strong>{{ track.title }}</strong>
-              <small>{{ track.artist }} · {{ track.album }}</small>
-            </span>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m8 5 12 7-12 7V5Z" />
-            </svg>
-          </button>
+          <app-track-tile
+            [track]="track"
+            [menuId]="'tracks-' + track.id"
+            [playlistsLoading]="playlistsLoading()"
+            [playlistError]="playlistsError()"
+            (actionError)="playlistsError.set($event)"
+          />
         }
       </div>
     } @else if (tracksLoading()) {
       <div class="home-track-grid" role="status" aria-label="Loading tracks">
         @for (placeholder of skeletonItems; track $index) {
-          <div class="home-track-tile home-skeleton-track-tile" aria-hidden="true">
-            <span class="home-track-art home-skeleton-track-art"></span>
-            <span class="home-track-copy">
+          <div class="home-skeleton-track-tile" aria-hidden="true">
+            <span class="home-skeleton-track-art"></span>
+            <span class="home-skeleton-track-copy">
               <span class="home-skeleton-line home-skeleton-track-title"></span>
               <span class="home-skeleton-line home-skeleton-track-detail"></span>
             </span>
