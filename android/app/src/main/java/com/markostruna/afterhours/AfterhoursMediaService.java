@@ -480,11 +480,16 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             if (data == null) return base;
             Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
             if (bitmap == null) return base;
-            Notification notification = NotificationCompat.Builder.recoverBuilder(
+            Notification notification = Notification.Builder.recoverBuilder(
                     AfterhoursMediaService.this, base.notification)
                     .setLargeIcon(bitmap)
                     .build();
             return new MediaNotification(base.notificationId, notification);
+        }
+
+        @Override
+        public MediaNotification.Provider.NotificationChannelInfo getNotificationChannelInfo() {
+            return delegate.getNotificationChannelInfo();
         }
 
         @Override
