@@ -1,6 +1,9 @@
 package com.markostruna.afterhours;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.os.Bundle;
 import android.content.Intent;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -24,7 +27,9 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.datasource.DataSourceBitmapLoader;
+import androidx.media3.session.CommandButton;
 import androidx.media3.session.DefaultMediaNotificationProvider;
+import androidx.media3.session.MediaNotification;
 import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
@@ -365,7 +370,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
                         .setChannelName(R.string.media_playback_notification_channel)
                         .build();
         notificationProvider.setSmallIcon(R.drawable.ic_stat_music);
-        setMediaNotificationProvider(notificationProvider);
+        setMediaNotificationProvider(new LargeArtworkNotificationProvider(notificationProvider));
 
         DataSource.Factory httpFactory = () -> new DefaultHttpDataSource.Factory()
                 .setDefaultRequestProperties(cookieHeaders())
@@ -447,6 +452,44 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             mainHandler.post(() -> {
                 if (player != null && player.isPlaying()) player.pause();
             });
+        }
+    }
+
+    // The session metadata carries a small cover for Android Auto; the phone notification gets the large one.
+    private final class LargeArtworkNotificationProvider implements MediaNotification.Provider {
+        private final MediaNotification.Provider delegate;
+
+        LargeArtworkNotificationProvider(MediaNotification.Provider delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public MediaNotification createNotification(
+                MediaSession session,
+                ImmutableList<CommandButton> customLayout,
+                MediaNotification.ActionFactory actionFactory,
+                MediaNotification.Provider.Callback onNotificationChangedCallback) {
+            MediaNotification base = delegate.createNotification(
+                    session, customLayout, actionFactory, onNotificationChangedCallback);
+            Uri artworkUri = session.getPlayer().getMediaMetadata().artworkUri;
+            if (artworkUri == null) return base;
+            String uriText = artworkUri.toString();
+            if (!uriText.startsWith(apiBase)) return base;
+            String largeUrl = artworkUrl(uriText.substring(apiBase.length()), "large");
+            byte[] data = largeUrl == null ? null : artworkCache.get(largeUrl);
+            if (data == null) return base;
+            Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
+            if (bitmap == null) return base;
+            Notification notification = NotificationCompat.Builder.recoverBuilder(
+                    AfterhoursMediaService.this, base.notification)
+                    .setLargeIcon(bitmap)
+                    .build();
+            return new MediaNotification(base.notificationId, notification);
+        }
+
+        @Override
+        public boolean handleCustomCommand(MediaSession session, String action, Bundle extras) {
+            return delegate.handleCustomCommand(session, action, extras);
         }
     }
 
@@ -736,7 +779,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
     }
 
     private MediaItem toMediaItem(JSONObject track) throws JSONException {
-        return toMediaItem(track, "large");
+        return toMediaItem(track, "tile");
     }
 
     private MediaItem toMediaItem(JSONObject track, String artworkVariant) throws JSONException {
@@ -794,16 +837,23 @@ public final class AfterhoursMediaService extends MediaLibraryService {
     private void prefetchQueueArtwork(JSONArray queueJson, int currentIndex, @Nullable JSONObject suggestion) {
         List<String> urls = new ArrayList<>();
         if (suggestion != null) {
-            urls.add(artworkUrl(suggestion.optString("coverUrl"), "large"));
+            addQueueArtworkUrls(urls, suggestion);
         }
         int center = Math.max(0, currentIndex);
         for (int index = Math.max(0, center - 1); index <= Math.min(queueJson.length() - 1, center + 2); index++) {
             JSONObject track = queueJson.optJSONObject(index);
             if (track != null) {
-                urls.add(artworkUrl(track.optString("coverUrl"), "large"));
+                addQueueArtworkUrls(urls, track);
             }
         }
         prefetchArtwork(urls);
+    }
+
+    // Small covers go to Android Auto metadata; the large one is only used for the phone notification.
+    private void addQueueArtworkUrls(List<String> urls, JSONObject track) {
+        String coverUrl = track.optString("coverUrl");
+        urls.add(artworkUrl(coverUrl, "tile"));
+        urls.add(artworkUrl(coverUrl, "large"));
     }
 
     private void prefetchArtwork(Collection<String> urls) {
@@ -889,7 +939,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         for (int index = 0; index < albumTracks.length(); index++) {
             JSONObject track = albumTracks.getJSONObject(index);
             if (track.getInt("id") == trackId) {
-                MediaItem item = toMediaItem(track, "large");
+                MediaItem item = toMediaItem(track, "tile");
                 rememberTrack(item);
                 return item;
             }
