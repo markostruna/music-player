@@ -185,6 +185,8 @@ web-app installation can install the existing client from that page.
 The Windows and macOS desktop shells use Electron and open the same HTTPS
 client, preserving the existing sign-in flow. Build locally with
 `npm run desktop:dist`; `npm run desktop` runs the shell during development.
+On Windows, the desktop app shows a silent notification with the current
+track's cover, title, artist, album, and year when a new track starts.
 Push a version tag such as `v1.0.0` to build Windows and universal macOS
 installers and publish them as GitHub Release assets. These installers are not
 code-signed or notarized yet, so the operating system may ask you to confirm

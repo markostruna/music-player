@@ -13,6 +13,23 @@ import {
   PlaybackSyncApi,
 } from './playback-sync-api';
 
+interface DesktopTrackNotification {
+  id: number;
+  title: string;
+  artist: string;
+  album: string;
+  year: number;
+  image?: Uint8Array;
+}
+
+declare global {
+  interface Window {
+    afterhoursDesktop?: {
+      showTrackNotification(track: DesktopTrackNotification): Promise<void>;
+    };
+  }
+}
+
 interface AfterhoursPlaybackPlugin {
   prepare(options: { sessionId: string }): Promise<void>;
   setBackgroundPlayback(options: { active: boolean }): Promise<void>;
@@ -55,6 +72,7 @@ export class PlayerService {
   private androidPlaybackPreparation: Promise<void> | null = null;
   private androidStateChange: Promise<void> = Promise.resolve();
   private androidBackgroundActive = false;
+  private lastNotifiedTrackId: number | null = null;
 
   readonly queue = signal<MusicTrack[]>([]);
   readonly currentIndex = signal(-1);
@@ -199,6 +217,75 @@ export class PlayerService {
       this.syncEnabled.set(localStorage.getItem(this.preferenceKey(userId)) !== 'false');
       if (this.syncEnabled()) this.beginSynchronization();
     });
+
+    effect(() => {
+      const track = this.currentTrack();
+      if (!track) {
+        this.lastNotifiedTrackId = null;
+        return;
+      }
+      if (
+        !this.isPlaying() ||
+        track.id === this.lastNotifiedTrackId ||
+        (this.isSynchronized() && !this.isThisDevice())
+      ) return;
+      this.lastNotifiedTrackId = track.id;
+      void this.notifyDesktopTrackStarted(track);
+    });
+  }
+
+  private async notifyDesktopTrackStarted(track: MusicTrack): Promise<void> {
+    const desktop = window.afterhoursDesktop;
+    if (!desktop) return;
+
+    let image: Uint8Array | undefined;
+    try {
+      const artworkUrl = new URL(track.albumCoverUrl, window.location.href);
+      if (artworkUrl.origin !== window.location.origin) {
+        throw new Error('Album artwork must be loaded from the Afterhours server.');
+      }
+      artworkUrl.searchParams.set('variant', 'large');
+      const response = await fetch(artworkUrl, { credentials: 'include' });
+      if (!response.ok) throw new Error(`Artwork request failed with HTTP ${response.status}.`);
+      const bitmap = await createImageBitmap(await response.blob());
+      if (bitmap.width <= 0 || bitmap.height <= 0 || bitmap.width > 2048 || bitmap.height > 2048) {
+        bitmap.close();
+        throw new Error('Album artwork has invalid dimensions.');
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d');
+      if (!context) {
+        bitmap.close();
+        throw new Error('Could not prepare the album artwork for the Windows notification.');
+      }
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const png = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Could not encode the album artwork.'));
+        }, 'image/png');
+      });
+      image = new Uint8Array(await png.arrayBuffer());
+    } catch (error) {
+      console.warn('Could not load album artwork for the Windows notification.', error);
+    }
+
+    if (!this.isPlaying() || this.currentTrack()?.id !== track.id) return;
+    try {
+      await desktop.showTrackNotification({
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        year: track.year,
+        ...(image ? { image } : {}),
+      });
+    } catch (error) {
+      console.error('Could not show the Windows now-playing notification.', error);
+    }
   }
 
   async setSyncEnabled(enabled: boolean): Promise<void> {
