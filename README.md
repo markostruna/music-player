@@ -99,7 +99,7 @@ Playlists belong to the signed-in account. Create and rename them on **Playlists
 
 Choose from 20 built-in background pictures on a personal playlist's page. The four fixed playlists use their own artwork and cannot be changed. Background choices are saved with the playlist.
 
-**Random albums** queues up to ten complete albums; **Random tracks** queues up to 100 tracks. **Album radio** replaces its queue with another album at the end of each album, while **Track radio** selects one track at a time until stopped. Selections use the available library, so a smaller library produces a smaller queue. Radio follows synchronized playback between devices; with synchronization disabled it runs in the current browser. The demo keeps playlist edits in memory until reload.
+**Random albums** queues up to ten complete albums; **Random tracks** queues up to 100 tracks. **Album radio** replaces its queue with another album at the end of each album, while **Track radio** selects one track at a time until stopped. During radio, Next selects another random album or track; normal queue playback advances to the next track. Random selections can repeat, particularly in small libraries. Radio follows synchronized playback between devices; with synchronization disabled it runs in the current browser. The demo keeps playlist edits in memory until reload.
 
 ## Playback Synchronization
 

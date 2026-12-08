@@ -62,8 +62,8 @@
         </button>
         <button
           type="button"
-          aria-label="Next track"
-          title="Next track"
+          [attr.aria-label]="player.radioMode() === 'album-radio' ? 'Next album' : 'Next track'"
+          [title]="player.radioMode() === 'album-radio' ? 'Next album' : 'Next track'"
           [disabled]="!player.hasNext()"
           (click)="player.next()"
         >

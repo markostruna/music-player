@@ -18,6 +18,7 @@ import android.webkit.CookieManager;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.media3.common.C;
+import androidx.media3.common.ForwardingPlayer;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
@@ -126,6 +127,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
     private volatile boolean serverIsPlaying;
     private volatile boolean desiredPlayWhenReady;
     private volatile boolean endedPending;
+    @Nullable private volatile String radioMode;
     private final AtomicInteger playStateVersion = new AtomicInteger();
     private volatile List<MediaItem> lastTrackListing = new ArrayList<>();
     private final Map<String, MediaItem> knownTracks = new ConcurrentHashMap<>();
@@ -151,6 +153,11 @@ public final class AfterhoursMediaService extends MediaLibraryService {
     };
 
     private final Player.Listener playerListener = new Player.Listener() {
+        @Override
+        public void onAvailableCommandsChanged(Player.Commands commands) {
+            if (radioMode != null) mainHandler.post(AfterhoursMediaService.this::refreshSessionPlayer);
+        }
+
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
             if (isPlaying) showPlaybackNotification();
@@ -388,7 +395,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
                         .build(),
                 true);
         player.addListener(playerListener);
-        mediaLibrarySession = new MediaLibrarySession.Builder(this, player, callback)
+        mediaLibrarySession = new MediaLibrarySession.Builder(this, new RadioPlayer(player), callback)
                 .setBitmapLoader(new DataSourceBitmapLoader.Builder(this)
                         .setDataSourceFactory(dataSourceFactory)
                         .build())
@@ -453,6 +460,65 @@ public final class AfterhoursMediaService extends MediaLibraryService {
                 if (player != null && player.isPlaying()) player.pause();
             });
         }
+    }
+
+    private final class RadioPlayer extends ForwardingPlayer {
+        RadioPlayer(Player wrappedPlayer) {
+            super(wrappedPlayer);
+        }
+
+        @Override
+        public Player.Commands getAvailableCommands() {
+            Player.Commands commands = super.getAvailableCommands();
+            if (radioMode == null) return commands;
+            return commands.buildUpon()
+                    .add(Player.COMMAND_SEEK_TO_NEXT)
+                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    .build();
+        }
+
+        @Override
+        public boolean isCommandAvailable(int command) {
+            return getAvailableCommands().contains(command);
+        }
+
+        @Override
+        public void seekToNext() {
+            if (radioMode == null) super.seekToNext();
+            else skipRadio();
+        }
+
+        @Override
+        public void seekToNextMediaItem() {
+            if (radioMode == null) super.seekToNextMediaItem();
+            else skipRadio();
+        }
+    }
+
+    private void refreshSessionPlayer() {
+        if (mediaLibrarySession != null && player != null) {
+            mediaLibrarySession.setPlayer(new RadioPlayer(player));
+        }
+    }
+
+    private void skipRadio() {
+        String mode = radioMode;
+        if (mode == null || !pollingEnabled) return;
+        io.execute(() -> {
+            if (!mode.equals(radioMode) || !pollingEnabled) return;
+            try {
+                int stateVersion = playStateVersion.get();
+                JSONObject response = postCommand(new JSONObject()
+                        .put("sessionId", sessionId)
+                        .put("action", mode)
+                        .put("positionSeconds", sampledPositionSeconds)
+                        .put("wasPlaying", sampledIsPlaying));
+                acceptCommandResponse(response);
+                applyPlaybackSnapshot(response, stateVersion);
+            } catch (Exception exception) {
+                logApiFailure("Could not skip the radio selection", exception);
+            }
+        });
     }
 
     // The session metadata carries a small cover for Android Auto; the phone notification gets the large one.
@@ -1184,6 +1250,11 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         ownerSessionId = nullableString(response, "ownerSessionId");
         transferTargetSessionId = nullableString(response, "transferTargetSessionId");
         serverIsPlaying = response.optBoolean("isPlaying", serverIsPlaying);
+        String newRadioMode = nullableString(response, "radioMode");
+        if (!java.util.Objects.equals(radioMode, newRadioMode)) {
+            radioMode = newRadioMode;
+            mainHandler.post(this::refreshSessionPlayer);
+        }
     }
 
     private void leavePlaybackSession() {

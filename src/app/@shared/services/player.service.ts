@@ -310,7 +310,13 @@ export class PlayerService {
   }
 
   next(): void {
-    if (this.isSynchronized()) this.sendCommand('next');
+    const radio = this.radioMode();
+    if (radio) {
+      this.localAdvanceGeneration++;
+      if (this.isSynchronized()) this.sendCommand(radio === 'album-radio' ? 'radio-album' : 'radio-track');
+      else void this.advanceLocalRadio();
+    }
+    else if (this.isSynchronized()) this.sendCommand('next');
     else void this.advanceLocal();
   }
 
@@ -706,7 +712,7 @@ export class PlayerService {
 
   private sendCommand(action: string, values: Partial<PlaybackCommand> = {}): void {
     const startsPlayback =
-      ['play', 'index', 'next', 'previous'].includes(action) ||
+      ['play', 'index', 'next', 'previous', 'radio-album', 'radio-track'].includes(action) ||
       (action === 'toggle' && !this.isPlaying()) ||
       (action === 'transfer' &&
         values.targetSessionId === this.sessionId &&
@@ -715,7 +721,7 @@ export class PlayerService {
       ? this.startAndroidForegroundPlayback()
       : null;
     if (
-      ['play', 'index', 'next', 'previous', 'ended'].includes(action) &&
+      ['play', 'index', 'next', 'previous', 'ended', 'radio-album', 'radio-track'].includes(action) &&
       this.seekTimer !== null
     ) {
       clearTimeout(this.seekTimer);

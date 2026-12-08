@@ -1,4 +1,5 @@
 const { app, BrowserWindow, shell } = require('electron');
+const path = require('node:path');
 
 const appUrl = new URL(
   process.env.AFTERHOURS_APP_URL || 'https://tusvob.ddns.net/music-player/',
@@ -20,6 +21,7 @@ function createWindow() {
     minWidth: 720,
     minHeight: 560,
     title: 'Afterhours',
+    icon: path.join(__dirname, '..', 'public', 'icons', 'afterhours.png'),
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,

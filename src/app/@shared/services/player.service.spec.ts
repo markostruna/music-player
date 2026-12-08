@@ -356,6 +356,35 @@ describe('PlayerService synchronization', () => {
     expect(library.randomPlaylist).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['album-radio', 'track-radio'] as const)(
+    'selects a fresh local %s selection when Next is pressed',
+    async (mode) => {
+      await vi.waitFor(() => expect(player.currentTrack()?.id).toBe(1));
+      await player.setSyncEnabled(false);
+      const library = TestBed.inject(MusicLibraryApi);
+      const first = { ...track, tileCoverUrl: track.coverUrl, albumCoverUrl: track.coverUrl };
+      vi.mocked(library.randomPlaylist)
+        .mockResolvedValueOnce([first, { ...first, id: 2 }])
+        .mockResolvedValueOnce([{ ...first, id: 3 }]);
+      await player.playBuiltIn(mode);
+      player.next();
+      await vi.waitFor(() => expect(player.currentTrack()?.id).toBe(3));
+      expect(library.randomPlaylist).toHaveBeenLastCalledWith(mode);
+      expect(player.radioMode()).toBe(mode);
+    },
+  );
+
+  it.each([
+    ['album-radio', 'radio-album'],
+    ['track-radio', 'radio-track'],
+  ] as const)('sends %s Next to the synchronized player', async (mode, action) => {
+    await vi.waitFor(() => expect(player.currentTrack()?.id).toBe(1));
+    player.radioMode.set(mode);
+    player.next();
+    await vi.waitFor(() => expect(api.command).toHaveBeenCalled());
+    expect(api.command.mock.calls[0][0].action).toBe(action);
+  });
+
   it('resumes independent playback once metadata is loaded', async () => {
     await vi.waitFor(() => expect(player.currentTrack()?.id).toBe(1));
     await player.setSyncEnabled(false);
