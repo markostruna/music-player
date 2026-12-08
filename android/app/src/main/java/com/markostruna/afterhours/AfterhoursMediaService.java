@@ -850,7 +850,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
     }
 
     private MediaItem toMediaItem(JSONObject track) throws JSONException {
-        return toMediaItem(track, "tile");
+        return toMediaItem(track, "large");
     }
 
     private MediaItem toMediaItem(JSONObject track, String artworkVariant) throws JSONException {
@@ -920,7 +920,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         prefetchArtwork(urls);
     }
 
-    // Small covers go to Android Auto metadata; the large one is only used for the phone notification.
+    // Prefetch both browse-sized and playback-sized covers before installing a new queue.
     private void addQueueArtworkUrls(List<String> urls, JSONObject track) {
         String coverUrl = track.optString("coverUrl");
         urls.add(artworkUrl(coverUrl, "tile"));
@@ -1010,7 +1010,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         for (int index = 0; index < albumTracks.length(); index++) {
             JSONObject track = albumTracks.getJSONObject(index);
             if (track.getInt("id") == trackId) {
-                MediaItem item = toMediaItem(track, "tile");
+                MediaItem item = toMediaItem(track, "large");
                 rememberTrack(item);
                 return item;
             }
@@ -1028,8 +1028,12 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             List<MediaItem> listing = lastTrackListing;
             for (int index = 0; index < listing.size() && listing.size() > 1; index++) {
                 if (listing.get(index).mediaId.equals(id)) {
+                    List<MediaItem> playbackListing = new ArrayList<>(listing.size());
+                    for (MediaItem item : listing) {
+                        playbackListing.add(withArtworkVariant(item, "large"));
+                    }
                     return new MediaSession.MediaItemsWithStartPosition(
-                            new ArrayList<>(listing), index, startPositionMs);
+                            playbackListing, index, startPositionMs);
                 }
             }
         }
@@ -1038,6 +1042,22 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             resolved.add(resolveTrack(item));
         }
         return new MediaSession.MediaItemsWithStartPosition(resolved, startIndex, startPositionMs);
+    }
+
+    private MediaItem withArtworkVariant(MediaItem item, String variant) {
+        MediaMetadata.Builder metadata = item.mediaMetadata.buildUpon();
+        Uri artworkUri = item.mediaMetadata.artworkUri;
+        if (artworkUri != null) {
+            String uriText = artworkUri.toString();
+            if (uriText.startsWith(apiBase)) {
+                applyArtwork(metadata, artworkUrl(uriText.substring(apiBase.length()), variant));
+            }
+        }
+        return new MediaItem.Builder()
+                .setMediaId(item.mediaId)
+                .setUri(item.localConfiguration.uri)
+                .setMediaMetadata(metadata.build())
+                .build();
     }
 
     private MediaSession.MediaItemsWithStartPosition startServerAction(String action) throws Exception {
