@@ -38,8 +38,8 @@
               <p class="album-artist-image-error" role="status">{{ artistImageError() }}</p>
             }
             <p class="album-facts">
-              <a [routerLink]="['/library/album', track.id]">{{ track.album }}</a>
-              <span aria-hidden="true"> • </span>{{ year() ?? 'Unknown' }}
+              {{ year() ?? 'Unknown' }}<span aria-hidden="true"> • </span
+              ><a [routerLink]="['/library/album', track.id]">{{ track.album }}</a>
             </p>
           </div>
         </div>
@@ -94,83 +94,130 @@
         }
       </section>
       @if (player.syncEnabled()) {
-        <section class="now-playing-devices" aria-label="Playback device">
-          <p>
-            Playing on: <strong>{{ player.playingDevice() }}</strong>
-          </p>
-          @if (player.transferPending()) {
-            <p role="status">Transferring playback…</p>
-          }
-          @if (!player.isThisDevice()) {
-            <button
-              type="button"
-              [disabled]="player.transferPending()"
-              (click)="player.playOnThisDevice()"
-            >
-              Play on this device
-            </button>
-          }
-          @if (player.devices().length > 1) {
-            <label>
-              Playback device
-              <select
-                [value]="player.ownerId() ?? ''"
-                [disabled]="player.transferPending()"
-                (change)="player.transferTo($any($event.target).value)"
+        <section class="now-playing-devices now-playing-device-picker" aria-label="Playback device">
+          <div class="playback-device-heading">
+            <strong>Playing on</strong>
+            @if (player.transferPending()) {
+              <span role="status">Transferring playback…</span>
+            }
+          </div>
+          <div class="playback-device-buttons" role="group" aria-label="Choose playback device">
+            @for (device of player.devices(); track device.id) {
+              <button
+                class="playback-device-button"
+                type="button"
+                [class.active]="device.id === player.ownerId()"
+                [disabled]="player.transferPending() || device.id === player.ownerId()"
+                [attr.aria-current]="device.id === player.ownerId() ? 'true' : null"
+                [attr.aria-pressed]="device.id === player.ownerId()"
+                (click)="selectPlaybackDevice(device)"
               >
-                @for (device of player.devices(); track device.id) {
-                  <option [value]="device.id">{{ device.name }}</option>
-                }
-              </select>
-            </label>
-          }
+                <span class="playback-device-icon" aria-hidden="true">
+                  @switch (player.playbackDeviceType(device)) {
+                    @case ('browser') {
+                      <svg viewBox="0 0 24 24">
+                        <rect x="3" y="4" width="18" height="16" rx="2" />
+                        <path d="M3 9h18M7 6.5h.01M10 6.5h.01M13 6.5h.01" />
+                      </svg>
+                    }
+                    @case ('application') {
+                      <svg viewBox="0 0 24 24">
+                        <rect x="3" y="3" width="18" height="14" rx="2" />
+                        <path d="M8 21h8m-4-4v4" />
+                      </svg>
+                    }
+                    @case ('android-browser') {
+                      <svg viewBox="0 0 24 24">
+                        <rect x="6" y="2" width="12" height="20" rx="2" />
+                        <path d="M10 5h4m-3 14h2" />
+                      </svg>
+                    }
+                    @case ('android-application') {
+                      <svg viewBox="0 0 24 24">
+                        <path d="m7 5-2-3m12 3 2-3M5 10a7 7 0 0 1 14 0v7H5z" />
+                        <path d="M3 11v5m18-5v5M9 17v4m6-4v4M9 8h.01M15 8h.01" />
+                      </svg>
+                    }
+                    @case ('android-auto') {
+                      <svg viewBox="0 0 24 24">
+                        <path d="m3 13 2-6h14l2 6v6h-3v-2H6v2H3z" />
+                        <path d="M5 13h14M7 10h.01M17 10h.01" />
+                      </svg>
+                    }
+                  }
+                </span>
+                <span class="playback-device-copy">
+                  <span class="playback-device-name">{{ player.playbackDeviceLabel(device) }}</span>
+                  <small>{{ device.name }}</small>
+                  <span class="playback-device-status">
+                    @if (player.isCurrentDeviceId(device.id)) {
+                      <span>This device</span>
+                    }
+                    @if (device.id === player.ownerId()) {
+                      <span>Playing</span>
+                    }
+                  </span>
+                </span>
+              </button>
+            } @empty {
+              <p class="playback-device-empty">No playback devices are available.</p>
+            }
+          </div>
         </section>
       }
       @if (player.radioMode() === 'track-radio') {
         <p class="now-playing-message">Track radio selects the next track as you listen.</p>
       } @else {
-      <section class="album-track-section now-playing-queue" aria-labelledby="queue-heading">
-        <div
-          #queueHeading
-          class="album-track-heading"
-          [class.queue-heading-stuck]="queueHeadingStuck()"
-        >
-          <span class="eyebrow">UP NEXT</span>
-          <h2 id="queue-heading">Play queue</h2>
-        </div>
-        <ol #queueList class="album-track-list">
-          @for (queued of player.queue(); track $index; let index = $index) {
-            <li>
-              <button
-                class="album-track-row now-playing-queue-row"
-                type="button"
-                [class.album-track-playing]="!player.suggestedTrack() && index === player.currentIndex()"
-                [attr.aria-current]="!player.suggestedTrack() && index === player.currentIndex() ? 'true' : null"
-                (click)="player.playFromQueue(index)"
-              >
-                <span class="album-track-number">{{ index + 1 }}</span>
-                <span class="now-playing-queue-art" aria-hidden="true">
-                  <span>♫</span>
-                  <img
-                    [src]="queued.coverUrl"
-                    alt=""
-                    (load)="$any($event.target).style.visibility = 'visible'"
-                    (error)="$any($event.target).style.visibility = 'hidden'"
-                  />
-                </span>
-                <span class="album-track-title"
-                  ><strong>{{ queued.title }}</strong
-                  ><small>{{ queued.artist }}</small></span
+        <section class="album-track-section now-playing-queue" aria-labelledby="queue-heading">
+          <div
+            #queueHeading
+            class="album-track-heading"
+            [class.queue-heading-stuck]="queueHeadingStuck()"
+          >
+            <span class="eyebrow">UP NEXT</span>
+            <h2 id="queue-heading">Play queue</h2>
+          </div>
+          <ol #queueList class="album-track-list">
+            @for (queued of player.queue(); track $index; let index = $index) {
+              <li>
+                <button
+                  class="album-track-row now-playing-queue-row"
+                  type="button"
+                  [class.album-track-playing]="
+                    !player.suggestedTrack() && index === player.currentIndex()
+                  "
+                  [attr.aria-current]="
+                    !player.suggestedTrack() && index === player.currentIndex() ? 'true' : null
+                  "
+                  (click)="player.playFromQueue(index)"
                 >
-                <span class="album-track-duration">{{ formatTime(queued.durationSeconds) }}</span>
-                <span class="album-track-play" aria-hidden="true">{{
-                  !player.suggestedTrack() && index === player.currentIndex() && player.isPlaying() ? '♫' : '▶'
-                }}</span>
-              </button>
-            </li>
-          }
-        </ol>
-      </section>
+                  <span class="album-track-number">{{ index + 1 }}</span>
+                  <span class="now-playing-queue-art" aria-hidden="true">
+                    <span>♫</span>
+                    <img
+                      [src]="queued.coverUrl"
+                      alt=""
+                      (load)="$any($event.target).style.visibility = 'visible'"
+                      (error)="$any($event.target).style.visibility = 'hidden'"
+                    />
+                  </span>
+                  <span class="album-track-title"
+                    ><strong>{{ queued.title }}</strong
+                    ><small>{{ queued.artist }}</small></span
+                  >
+                  <span class="album-track-duration">{{ formatTime(queued.durationSeconds) }}</span>
+                  <span class="album-track-play" aria-hidden="true">{{
+                    !player.suggestedTrack() &&
+                    index === player.currentIndex() &&
+                    player.isPlaying()
+                      ? '♫'
+                      : '▶'
+                  }}</span>
+                </button>
+              </li>
+            }
+          </ol>
+        </section>
       }
     } @else {
       <p class="now-playing-message">

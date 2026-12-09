@@ -1091,7 +1091,8 @@ public final class AfterhoursMediaService extends MediaLibraryService {
                     && !sampledIsPlaying;
             JSONObject request = new JSONObject()
                     .put("sessionId", sessionId)
-                    .put("deviceName", "Afterhours Android Auto")
+                    .put("deviceName", "Android Auto")
+                    .put("deviceType", "android-auto")
                     .put("revision", revision)
                     .put("positionSeconds", sampledPositionSeconds)
                     .put("isPlaying", sampledIsPlaying)

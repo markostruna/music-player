@@ -7,7 +7,8 @@ public sealed record PlaybackPollRequest(
     double PositionSeconds,
     bool IsPlaying,
     bool TransferStopped,
-    string PlayId = "");
+    string PlayId = "",
+    string DeviceType = "browser");
 
 public sealed record PlaybackCommandRequest(
     string SessionId,
@@ -22,7 +23,7 @@ public sealed record PlaybackCommandRequest(
     string? ExpectedPlayId = null,
     double? StartPositionSeconds = null);
 
-public sealed record PlaybackDeviceResponse(string Id, string Name);
+public sealed record PlaybackDeviceResponse(string Id, string Name, string DeviceType);
 
 /// <summary>A genre found in tags, audio analysis, or both across the available library.</summary>
 public sealed record GenreSourceResponse(string Name, bool FromTags, bool FromAnalysis);

@@ -69,7 +69,7 @@ function snapshot(owner: string | null, revision = 1): PlaybackSnapshot {
     repeat: false,
     ownerSessionId: owner,
     transferTargetSessionId: null,
-    devices: owner ? [{ id: owner, name: 'Other browser' }] : [],
+    devices: owner ? [{ id: owner, name: 'Other browser', deviceType: 'browser' }] : [],
   };
 }
 
@@ -146,6 +146,8 @@ describe('PlayerService synchronization', () => {
   it('shows and controls another device without playing locally', async () => {
     await vi.waitFor(() => expect(player.currentTrack()?.id).toBe(1));
     const audio = FakeAudio.instances[0];
+    expect(player.playbackDeviceLabel(current.devices[0])).toBe('Remote browser');
+    expect(api.poll.mock.calls[0][0].deviceType).toBe('browser');
     expect(player.isPlaying()).toBe(true);
     expect(audio.play).not.toHaveBeenCalled();
 
@@ -154,6 +156,32 @@ describe('PlayerService synchronization', () => {
     expect(api.command.mock.calls[0][0].action).toBe('toggle');
     expect(player.isPlaying()).toBe(false);
     expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it('identifies this application when it is offered as a transfer target', async () => {
+    await vi.waitFor(() => expect(player.currentTrack()?.id).toBe(1));
+    const thisDevice = {
+      id: sessionId,
+      name: 'Afterhours desktop app',
+      deviceType: 'application' as const,
+    };
+    expect(player.isCurrentDeviceId(thisDevice.id)).toBe(true);
+    expect(player.playbackDeviceLabel(thisDevice)).toBe('Local application');
+    expect(player.playbackDeviceLabel({ ...thisDevice, id: other })).toBe('Remote application');
+    expect(
+      player.playbackDeviceLabel({
+        id: other,
+        name: 'Android browser',
+        deviceType: 'android-browser',
+      }),
+    ).toBe('Android browser');
+    expect(
+      player.playbackDeviceLabel({
+        id: other,
+        name: 'Android app',
+        deviceType: 'android-application',
+      }),
+    ).toBe('Android application');
   });
 
   it('does not start locally until ownership is transferred', async () => {

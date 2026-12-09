@@ -8,13 +8,17 @@ namespace MusicPlayer.Api.Services;
 public sealed class PlaybackCoordinator(TimeProvider timeProvider)
 {
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(15);
+    // The Android Auto service shares its session ID with the Android app's web view.
+    private static readonly TimeSpan AndroidAutoTypeLease = TimeSpan.FromSeconds(6);
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Dictionary<int, AccountDevices> accounts = new();
 
-    private sealed class Device(string name, DateTimeOffset seen)
+    private sealed class Device(string name, string deviceType, DateTimeOffset seen)
     {
         public string Name { get; set; } = name;
+        public string DeviceType { get; set; } = deviceType;
         public DateTimeOffset Seen { get; set; } = seen;
+        public DateTimeOffset DeviceTypeSeen { get; set; } = seen;
     }
 
     private sealed class AccountDevices
@@ -29,7 +33,12 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
         {
             var copy = new AccountDevices { Owner = Owner, Target = Target, PositionRevision = PositionRevision };
             foreach (var (id, device) in Devices)
-                copy.Devices.Add(id, new Device(device.Name, device.Seen));
+            {
+                copy.Devices.Add(id, new Device(device.Name, device.DeviceType, device.Seen)
+                {
+                    DeviceTypeSeen = device.DeviceTypeSeen,
+                });
+            }
             foreach (var (id, trackId) in IssuedPlays)
                 copy.IssuedPlays.Add(id, trackId);
             return copy;
@@ -41,7 +50,8 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
         MusicLibraryBrowseService library, CancellationToken cancellationToken)
     {
         if (!ValidSession(request.SessionId) || string.IsNullOrWhiteSpace(request.DeviceName)
-            || request.DeviceName.Length > 120 || !ValidPosition(request.PositionSeconds))
+            || request.DeviceName.Length > 120 || !ValidDeviceType(request.DeviceType)
+            || !ValidPosition(request.PositionSeconds))
             throw new ArgumentException("Invalid playback session.");
 
         await gate.WaitAsync(cancellationToken);
@@ -49,7 +59,21 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
         {
             var now = timeProvider.GetUtcNow();
             var devices = GetDevices(userId, now).Copy();
-            devices.Devices[request.SessionId] = new Device(request.DeviceName, now);
+            if (!devices.Devices.TryGetValue(request.SessionId, out var device))
+            {
+                devices.Devices[request.SessionId] = new Device(request.DeviceName, request.DeviceType, now);
+            }
+            else
+            {
+                device.Seen = now;
+                if (request.DeviceType == "android-auto" || device.DeviceType != "android-auto"
+                    || now - device.DeviceTypeSeen >= AndroidAutoTypeLease)
+                {
+                    device.Name = request.DeviceName;
+                    device.DeviceType = request.DeviceType;
+                    device.DeviceTypeSeen = now;
+                }
+            }
             var state = await GetStateAsync(userId, database, cancellationToken);
             await RemoveUnavailableTracksAsync(state, library, cancellationToken);
             RememberPlay(devices, state);
@@ -486,11 +510,14 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
         return new PlaybackResponse(state.Revision, devices.PositionRevision, state.PlayId,
             queue, state.CurrentIndex, state.PositionSeconds,
             state.IsPlaying, state.Shuffle, state.Repeat, devices.Owner, devices.Target,
-            devices.Devices.Select(item => new PlaybackDeviceResponse(item.Key, item.Value.Name)).ToArray(),
+            devices.Devices.Select(item => new PlaybackDeviceResponse(
+                item.Key, item.Value.Name, item.Value.DeviceType)).ToArray(),
             state.RadioMode, state.SmartShuffle, suggestion, state.SmartQueueAdvances);
     }
 
     private static bool ValidSession(string? value) => Guid.TryParse(value, out _);
+    private static bool ValidDeviceType(string? value) =>
+        value is "browser" or "application" or "android-browser" or "android-application" or "android-auto";
     private static bool ValidPosition(double value) => double.IsFinite(value) && value >= 0;
     private static int[] ReadQueue(PlaybackState state) =>
         JsonSerializer.Deserialize<int[]>(state.QueueJson)

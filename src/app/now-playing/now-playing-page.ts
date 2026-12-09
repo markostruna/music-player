@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 import { formatTime } from '@shared/utils/format-time';
 import { PlayerService } from '@shared/services/player.service';
 import { MusicLibraryApi } from '@shared/services/music-library-api';
+import { PlaybackDevice } from '@shared/services/playback-sync-api';
 
 @Component({
   selector: 'app-now-playing-page',
@@ -87,5 +88,10 @@ export class NowPlayingPage {
   protected changePlaybackMode(value: string): void {
     if (value === 'normal' || value === 'shuffle' || value === 'smart')
       this.player.setPlaybackMode(value);
+  }
+
+  protected selectPlaybackDevice(device: PlaybackDevice): void {
+    if (this.player.isCurrentDeviceId(device.id)) this.player.playOnThisDevice();
+    else this.player.transferTo(device.id);
   }
 }

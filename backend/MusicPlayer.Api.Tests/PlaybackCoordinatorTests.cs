@@ -43,6 +43,24 @@ public sealed class PlaybackCoordinatorTests
         public override int Next(int maxValue) => value % maxValue;
     }
 
+    [Fact]
+    public async Task PlaybackDevicesReportTheirTypeAndPreserveAndroidAutoWhileItsServiceIsActive()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var session = Guid.NewGuid().ToString();
+
+        var androidApp = await fixture.Poll(session, -1, deviceType: "android-application");
+        Assert.Equal("android-application", Assert.Single(androidApp.Devices).DeviceType);
+
+        var androidAuto = await fixture.Poll(session, androidApp.Revision, deviceType: "android-auto");
+        var appPoll = await fixture.Poll(session, androidAuto.Revision, deviceType: "android-application");
+        Assert.Equal("android-auto", Assert.Single(appPoll.Devices).DeviceType);
+
+        fixture.Clock.Advance(TimeSpan.FromSeconds(7));
+        var afterAndroidAuto = await fixture.Poll(session, appPoll.Revision, deviceType: "android-application");
+        Assert.Equal("android-application", Assert.Single(afterAndroidAuto.Devices).DeviceType);
+    }
+
     [Theory]
     [InlineData("Jazz", "rock", "Blues", "ROCK")]
     [InlineData("Rock", "pop", "Blues", "rock")]
@@ -546,8 +564,9 @@ public sealed class PlaybackCoordinatorTests
         }
 
         public Task<PlaybackResponse> Poll(string session, long revision, double position = 0,
-            bool playing = false, bool stopped = false, string playId = "") =>
-            Coordinator.PollAsync(1, new PlaybackPollRequest(session, session, revision, position, playing, stopped, playId),
+            bool playing = false, bool stopped = false, string playId = "", string deviceType = "browser") =>
+            Coordinator.PollAsync(1, new PlaybackPollRequest(
+                    session, session, revision, position, playing, stopped, playId, deviceType),
                 Database, Library, CancellationToken.None);
 
         public Task<PlaybackResponse> Command(string session, long revision, string action,

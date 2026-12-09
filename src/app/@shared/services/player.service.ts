@@ -9,6 +9,7 @@ import type { BuiltInPlaylistId } from './playlist.service';
 import {
   PlaybackCommand,
   PlaybackDevice,
+  PlaybackDeviceType,
   PlaybackSnapshot,
   PlaybackSyncApi,
 } from './playback-sync-api';
@@ -46,7 +47,14 @@ export class PlayerService {
   private readonly syncApi = inject(PlaybackSyncApi);
   private readonly isAndroid = Capacitor.getPlatform() === 'android';
   private readonly sessionId = this.createSessionId();
-  private readonly deviceName = `${this.browserName()} on ${navigator.platform || 'device'} (${this.sessionId.slice(0, 4)})`;
+  private readonly deviceType: PlaybackDeviceType = this.isAndroid
+    ? 'android-application'
+    : window.afterhoursDesktop
+      ? 'application'
+      : /android/i.test(navigator.userAgent)
+        ? 'android-browser'
+        : 'browser';
+  private readonly deviceName = this.createDeviceName();
   private userId: number | null = null;
   private epoch = 0;
   private revision = -1;
@@ -94,12 +102,35 @@ export class PlayerService {
   readonly errorMessage = signal('');
   readonly syncEnabled = signal(!DEMO_MODE);
   readonly devices = signal<PlaybackDevice[]>([]);
-  readonly playingDevice = computed(
-    () => this.devices().find((device) => device.id === this.ownerId())?.name ?? 'No device',
-  );
   readonly ownerId = signal<string | null>(null);
   readonly isThisDevice = computed(() => this.ownerId() === this.sessionId);
   readonly transferPending = signal(false);
+
+  isCurrentDeviceId(sessionId: string): boolean {
+    return sessionId === this.sessionId;
+  }
+
+  playbackDeviceType(device: PlaybackDevice): PlaybackDeviceType {
+    if (device.deviceType) return device.deviceType;
+    if (/android auto/i.test(device.name)) return 'android-auto';
+    return this.isCurrentDeviceId(device.id) ? this.deviceType : 'browser';
+  }
+
+  playbackDeviceLabel(device: PlaybackDevice): string {
+    const type = this.playbackDeviceType(device);
+    switch (type) {
+      case 'browser':
+        return `${this.isCurrentDeviceId(device.id) ? 'Local' : 'Remote'} browser`;
+      case 'application':
+        return `${this.isCurrentDeviceId(device.id) ? 'Local' : 'Remote'} application`;
+      case 'android-browser':
+        return 'Android browser';
+      case 'android-application':
+        return 'Android application';
+      case 'android-auto':
+        return 'Android Auto';
+    }
+  }
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -457,7 +488,7 @@ export class PlayerService {
         if (this.currentIndex() < this.queue().length - 1) this.startIndex(this.currentIndex() + 1);
         else void this.advanceLocalRadio();
         this.errorMessage.set(selectingSmartSuggestion
-          ? 'Smart shuffle could not find a similar track. Continuing the queue.'
+            ? 'Smart shuffle could not find a similar track. Continuing the queue.'
           : 'A similar track could not be selected. Continuing the queue.');
         return;
       }
@@ -660,6 +691,21 @@ export class PlayerService {
     return 'Browser';
   }
 
+  private createDeviceName(): string {
+    if (this.deviceType === 'application') return 'Afterhours desktop app';
+    if (this.deviceType === 'android-application') return 'Afterhours Android app';
+    if (this.deviceType === 'android-browser') return `${this.browserName()} on Android`;
+    const platform = navigator.platform;
+    const operatingSystem = /^win/i.test(platform)
+      ? 'Windows'
+      : /^mac/i.test(platform)
+        ? 'macOS'
+        : /^linux/i.test(platform)
+          ? 'Linux'
+          : 'computer';
+    return `${this.browserName()} on ${operatingSystem}`;
+  }
+
   private beginSynchronization(): void {
     if (this.timer !== null) return;
     if (this.isAndroid) {
@@ -713,9 +759,9 @@ export class PlayerService {
   private prepareAndroidPlayback(): Promise<void> {
     if (!this.androidPlaybackPreparation) {
       this.androidPlaybackPreparation = afterhoursPlayback.prepare({ sessionId: this.sessionId }).catch((error: unknown) => {
-        this.androidPlaybackPreparation = null;
-        throw error;
-      });
+          this.androidPlaybackPreparation = null;
+          throw error;
+        });
     }
     return this.androidPlaybackPreparation;
   }
@@ -769,6 +815,7 @@ export class PlayerService {
         const snapshot = await this.syncApi.poll({
           sessionId: this.sessionId,
           deviceName: this.deviceName,
+          deviceType: this.deviceType,
           // The native Media3 player reports Android playback position and state.
           revision: this.isAndroid ? -1 : this.revision,
           positionSeconds: this.isThisDevice() ? this.playbackPosition() : 0,

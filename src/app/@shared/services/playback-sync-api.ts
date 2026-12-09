@@ -7,7 +7,11 @@ import { MusicTrackResponse } from './music-library-api';
 export interface PlaybackDevice {
   id: string;
   name: string;
+  deviceType?: PlaybackDeviceType;
 }
+
+export type PlaybackDeviceType =
+  'browser' | 'application' | 'android-browser' | 'android-application' | 'android-auto';
 
 export interface PlaybackSnapshot {
   revision: number;
@@ -62,25 +66,30 @@ export class PlaybackSyncApi {
   async similar(trackId: number, excludedTrackIds: number[]): Promise<MusicTrackResponse | null> {
     const token = await this.getToken();
     return firstValueFrom(
-      this.http.post<MusicTrackResponse | null>(
-        `${MUSIC_API_BASE}/playback/similar`,
-        { trackId, excludedTrackIds },
-        { headers: { 'X-CSRF-TOKEN': token }, withCredentials: true },
-      ).pipe(timeout(15000)),
+      this.http
+        .post<MusicTrackResponse | null>(
+          `${MUSIC_API_BASE}/playback/similar`,
+          { trackId, excludedTrackIds },
+          { headers: { 'X-CSRF-TOKEN': token }, withCredentials: true },
+        )
+        .pipe(timeout(15000)),
     );
   }
 
   async statistics(): Promise<PlaybackStatisticsResponse> {
     return firstValueFrom(
-      this.http.get<PlaybackStatisticsResponse>(`${MUSIC_API_BASE}/playback/statistics`, {
-        withCredentials: true,
-      }).pipe(timeout(5000)),
+      this.http
+        .get<PlaybackStatisticsResponse>(`${MUSIC_API_BASE}/playback/statistics`, {
+          withCredentials: true,
+        })
+        .pipe(timeout(5000)),
     );
   }
 
   async poll(request: {
     sessionId: string;
     deviceName: string;
+    deviceType: PlaybackDeviceType;
     revision: number;
     positionSeconds: number;
     isPlaying: boolean;
