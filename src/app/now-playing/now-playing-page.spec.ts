@@ -16,7 +16,8 @@ describe('NowPlayingPage queue artwork', () => {
     const currentIndex = signal(-1);
     const suggestedTrack = signal<typeof first | null>(null);
     const playFromQueue = vi.fn();
-    const setPlaybackMode = vi.fn();
+    const playbackMode = signal('normal');
+    const setPlaybackMode = vi.fn((mode: 'normal' | 'shuffle' | 'smart') => playbackMode.set(mode));
     TestBed.configureTestingModule({
       imports: [NowPlayingPage],
       providers: [
@@ -24,7 +25,7 @@ describe('NowPlayingPage queue artwork', () => {
         { provide: PlayerService, useValue: {
           currentTrack: signal(first), queue, currentIndex, isPlaying: signal(false),
           syncEnabled: signal(false), radioMode: signal(null), playFromQueue,
-          playbackMode: signal('normal'), suggestedTrack, setPlaybackMode,
+          playbackMode, suggestedTrack, setPlaybackMode,
         } },
         { provide: MusicLibraryApi, useValue: {
           getArtistMetadata: async () => ({ imageUrl: null }),
@@ -50,10 +51,24 @@ describe('NowPlayingPage queue artwork', () => {
     expect(firstImage.style.visibility).toBe('visible');
     rows[1].click();
     expect(playFromQueue).toHaveBeenCalledWith(1);
-    const mode = fixture.nativeElement.querySelector('[aria-label="Playback mode"] select') as HTMLSelectElement;
-    mode.value = 'smart';
-    mode.dispatchEvent(new Event('change'));
+    const modeButtons = fixture.nativeElement.querySelectorAll(
+      '[aria-label="Playback mode"] button',
+    ) as NodeListOf<HTMLButtonElement>;
+    expect(modeButtons).toHaveLength(3);
+    expect(
+      fixture.nativeElement.querySelectorAll('.playback-mode-buttons svg[aria-hidden="true"]'),
+    ).toHaveLength(3);
+    expect(Array.from(modeButtons).map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Normal playback',
+      'Shuffle',
+      'Smart shuffle',
+    ]);
+    expect(modeButtons[0].getAttribute('aria-pressed')).toBe('true');
+    modeButtons[2].click();
     expect(setPlaybackMode).toHaveBeenCalledWith('smart');
+    fixture.detectChanges();
+    expect(modeButtons[0].getAttribute('aria-pressed')).toBe('false');
+    expect(modeButtons[2].getAttribute('aria-pressed')).toBe('true');
     suggestedTrack.set(first);
     currentIndex.set(0);
     fixture.detectChanges();

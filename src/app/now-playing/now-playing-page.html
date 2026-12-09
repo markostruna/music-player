@@ -45,14 +45,46 @@
         </div>
       </section>
       <section class="now-playing-devices" aria-label="Playback mode">
-        <label>
-          Playback mode
-          <select [value]="player.playbackMode()" (change)="changePlaybackMode($any($event.target).value)">
-            <option value="normal">Normal</option>
-            <option value="shuffle">Shuffle</option>
-            <option value="smart">Smart shuffle</option>
-          </select>
-        </label>
+        <span>Playback mode</span>
+        <div class="playback-mode-buttons" role="group" aria-label="Playback mode">
+          <button
+            type="button"
+            aria-label="Normal playback"
+            title="Normal playback"
+            [class.active]="player.playbackMode() === 'normal'"
+            [attr.aria-pressed]="player.playbackMode() === 'normal'"
+            (click)="changePlaybackMode('normal')"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            aria-label="Shuffle"
+            title="Shuffle"
+            [class.active]="player.playbackMode() === 'shuffle'"
+            [attr.aria-pressed]="player.playbackMode() === 'shuffle'"
+            (click)="changePlaybackMode('shuffle')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M16 3h5v5M4 20l5.5-5.5M21 3l-8 8M14 13l2 2 5 5m0-5v5h-5M4 4l5 5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            aria-label="Smart shuffle"
+            title="Smart shuffle"
+            [class.active]="player.playbackMode() === 'smart'"
+            [attr.aria-pressed]="player.playbackMode() === 'smart'"
+            (click)="changePlaybackMode('smart')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M15 4h5v5M4 20l5.5-5.5M20 4l-7 7M14 14l2 2 4 4m0-5v5h-5M4 4l5 5" />
+              <path d="m18 10 .8 1.7 1.7.8-1.7.8L18 15l-.8-1.7-1.7-.8 1.7-.8z" />
+            </svg>
+          </button>
+        </div>
         @if (player.suggestedTrack()) {
           @if (player.currentIndex() < player.queue().length - 1 || player.radioMode()) {
             <p>Playing a smart-shuffle suggestion. The queue resumes afterward.</p>
