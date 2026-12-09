@@ -1141,7 +1141,8 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         double positionSeconds = Math.max(0, snapshot.optDouble("positionSeconds", 0));
         boolean queueChanged = !queueIds.equals(appliedQueue) || currentIndex != appliedCurrentIndex;
         boolean positionChanged = positionRevision != appliedPositionRevision;
-        boolean shouldPlay = snapshot.optBoolean("isPlaying");
+        boolean shouldPlay = snapshot.optBoolean("isPlaying")
+                && snapshot.isNull("transferTargetSessionId");
         long snapshotPositionRevision = positionRevision;
         final List<MediaItem> appliedItems = queue;
         final List<Integer> appliedIds = queueIds;
