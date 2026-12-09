@@ -539,10 +539,7 @@ public final class AfterhoursMediaService extends MediaLibraryService {
                     session, customLayout, actionFactory, onNotificationChangedCallback);
             Uri artworkUri = session.getPlayer().getMediaMetadata().artworkUri;
             if (artworkUri == null) return base;
-            String uriText = artworkUri.toString();
-            if (!uriText.startsWith(apiBase)) return base;
-            String largeUrl = artworkUrl(uriText.substring(apiBase.length()), "large");
-            byte[] data = largeUrl == null ? null : artworkCache.get(largeUrl);
+            byte[] data = AlbumArtworkProvider.getArtwork(artworkUri);
             if (data == null) return base;
             Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
             if (bitmap == null) return base;
@@ -897,9 +894,9 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         if (url == null) {
             return;
         }
-        metadata.setArtworkUri(Uri.parse(url));
         byte[] data = artworkCache.get(url);
         if (data != null) {
+            metadata.setArtworkUri(AlbumArtworkProvider.registerArtwork(url, data));
             metadata.setArtworkData(data, MediaMetadata.PICTURE_TYPE_FRONT_COVER);
         }
     }
