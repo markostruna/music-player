@@ -13,6 +13,10 @@
   z-index: 30;
 }
 
+.track-tile.menu-open app-track-actions-menu {
+  z-index: 3;
+}
+
 .track-tile-button {
   display: flex;
   width: 100%;
@@ -100,14 +104,6 @@
 .track-tile-copy small {
   color: rgb(255 255 255 / 75%);
   font-size: 12px;
-}
-
-.track-tile-button > svg {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
-  margin-left: auto;
-  fill: var(--accent);
 }
 
 .track-tile-progress {

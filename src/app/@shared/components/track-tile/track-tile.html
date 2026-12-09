@@ -16,9 +16,6 @@
       <strong>{{ track().title }}</strong>
       <small>{{ subtitle() ?? track().artist + ' · ' + track().album }}</small>
     </span>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m8 5 12 7-12 7V5Z" />
-    </svg>
   </button>
   <app-track-actions-menu
     [track]="track()"

@@ -137,6 +137,11 @@ app-artist-tile {
     transform 140ms;
 }
 
+.tile-art.artist-art .tile-menu-button {
+  top: 9px;
+  bottom: auto;
+}
+
 .tile-play svg {
   width: 18px;
   height: 18px;
