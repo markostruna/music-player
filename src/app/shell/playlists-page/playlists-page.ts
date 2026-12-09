@@ -1,13 +1,16 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { BUILT_IN_PLAYLISTS, playlistBackgroundUrl, PlaylistService } from '@shared/services/playlist.service';
+import {
+  BUILT_IN_PLAYLISTS,
+  playlistBackgroundUrl,
+  PlaylistService,
+} from '@shared/services/playlist.service';
 
 @Component({
   selector: 'app-playlists-page',
   imports: [FormsModule, RouterLink],
   templateUrl: './playlists-page.html',
-  styleUrl: '../settings-page/settings-page.scss',
 })
 export class PlaylistsPage implements OnInit {
   private readonly service = inject(PlaylistService);

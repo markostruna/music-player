@@ -1,46 +1,281 @@
-<section class="playlists-page">
-  <a routerLink="/playlists">All playlists</a>
-  @if (error()) { <p class="settings-error" role="alert">{{ error() }}</p> }
+<section class="playlists-page playlist-detail-page">
+  @if (error()) {
+    <p class="settings-error" role="alert">{{ error() }}</p>
+  }
   @if (builtIn; as item) {
-    <img class="playlist-detail-art" [src]="item.backgroundUrl" alt="" />
-    <header class="playlists-intro"><h1>{{ item.name }}</h1><p>{{ item.description }}</p></header>
-    <button class="settings-action" type="button" [disabled]="busy()" (click)="playBuiltIn(item.id)">Play</button>
-  } @else if (playlist(); as item) {
-    <img class="playlist-detail-art" [src]="playlistBackgroundUrl(item.backgroundId)" alt="" />
-    <header class="playlists-intro"><h1>{{ item.name }}</h1><p>{{ item.tracks.length }} {{ item.tracks.length === 1 ? 'track' : 'tracks' }}</p></header>
-    @if (item.unavailableTrackCount) {
-      <p role="status">{{ item.unavailableTrackCount }} unavailable tracks are hidden and will be kept in the playlist.</p>
-    }
-    <form class="playlist-create" (ngSubmit)="save()">
-      <label for="rename-playlist">Playlist name</label>
-      <input id="rename-playlist" name="name" [(ngModel)]="name" maxlength="200" required />
-      <button class="settings-action" type="submit" [disabled]="busy() || !name.trim()">Rename</button>
-      <button type="button" [disabled]="busy() || !item.tracks.length" (click)="play()">Play</button>
-      <button type="button" [disabled]="busy()" (click)="delete()">Delete playlist</button>
-    </form>
-    <fieldset class="playlist-background-picker" [disabled]="busy()">
-      <legend>Choose a background</legend>
-      <div class="playlist-background-grid">
-        @for (background of backgrounds; track background.id) {
-          <button type="button" class="playlist-background-option"
-            [class.selected]="item.backgroundId === background.id"
-            [attr.aria-label]="background.name"
-            [attr.aria-pressed]="item.backgroundId === background.id"
-            (click)="chooseBackground(background.id)">
-            <img [src]="background.url" alt="" loading="lazy" />
-          </button>
-        }
+    <section
+      class="playlist-overview"
+      [style.--playlist-background]="'url(&quot;' + item.backgroundUrl + '&quot;)'"
+      aria-label="Playlist overview"
+    >
+      <div class="playlist-hero">
+        <div class="playlist-cover">
+          <img [src]="item.backgroundUrl" alt="" />
+        </div>
+        <div class="playlist-details">
+          <span class="playlist-kind">PLAYLIST</span>
+          <h1>{{ item.name }}</h1>
+          <p class="playlist-facts">{{ item.description }}</p>
+        </div>
       </div>
-    </fieldset>
-    <ol>
-      @for (track of item.tracks; track $index; let index = $index) {
-        <li>
-          <strong>{{ track.title }}</strong> — {{ track.artist }}
-          <button type="button" [disabled]="busy() || index === 0" (click)="move(index, -1)" [attr.aria-label]="'Move ' + track.title + ' up'">↑</button>
-          <button type="button" [disabled]="busy() || index === item.tracks.length - 1" (click)="move(index, 1)" [attr.aria-label]="'Move ' + track.title + ' down'">↓</button>
-          <button type="button" [disabled]="busy()" (click)="remove(index)" [attr.aria-label]="'Remove ' + track.title">Remove</button>
-        </li>
-      } @empty { <li>Add tracks from your library.</li> }
-    </ol>
+      <div class="playlist-toolbar" aria-label="Playlist actions">
+        <button
+          class="playlist-toolbar-play"
+          type="button"
+          aria-label="Play playlist"
+          [disabled]="busy()"
+          (click)="playBuiltIn(item.id)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+        </button>
+      </div>
+    </section>
+  } @else if (playlist(); as item) {
+    <section
+      class="playlist-overview"
+      [style.--playlist-background]="
+        'url(&quot;' + playlistBackgroundUrl(item.backgroundId) + '&quot;)'
+      "
+      aria-label="Playlist overview"
+    >
+      <div class="playlist-hero">
+        <div class="playlist-cover">
+          <img [src]="playlistBackgroundUrl(item.backgroundId)" alt="" />
+        </div>
+        <div class="playlist-details">
+          <span class="playlist-kind">PLAYLIST</span>
+          <h1>{{ item.name }}</h1>
+          <p class="playlist-facts">
+            {{ item.tracks.length }} {{ item.tracks.length === 1 ? 'track' : 'tracks' }}
+          </p>
+        </div>
+      </div>
+      <div class="playlist-toolbar" aria-label="Playlist actions">
+        <button
+          class="playlist-toolbar-play"
+          type="button"
+          aria-label="Play playlist"
+          [disabled]="busy() || !item.tracks.length"
+          (click)="play()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+        </button>
+        <button
+          class="playlist-toolbar-icon"
+          type="button"
+          aria-label="More playlist actions"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="menuOpen()"
+          [class.menu-open]="menuOpen()"
+          (click)="toggleMenu($event)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.7" />
+            <circle cx="12" cy="12" r="1.7" />
+            <circle cx="19" cy="12" r="1.7" />
+          </svg>
+        </button>
+      </div>
+    </section>
+    @if (menuOpen()) {
+      <div
+        class="playlist-action-menu"
+        role="menu"
+        [style.left.px]="menuPosition()?.left"
+        [style.top.px]="menuPosition()?.top"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          [disabled]="busy() || !item.tracks.length"
+          (click)="play(); closeMenu()"
+        >
+          Play
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          [disabled]="busy() || !item.tracks.length"
+          (click)="enqueue(); closeMenu()"
+        >
+          Enqueue
+        </button>
+        <button type="button" role="menuitem" [disabled]="busy()" (click)="openRenameDialog()">
+          Rename
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          [disabled]="busy()"
+          (click)="openBackgroundDialog(item.backgroundId)"
+        >
+          Change background
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          class="playlist-delete-action"
+          [disabled]="busy()"
+          (click)="closeMenu(); delete()"
+        >
+          Delete playlist
+        </button>
+      </div>
+    }
+    @if (item.unavailableTrackCount) {
+      <p class="playlist-unavailable" role="status">
+        {{ item.unavailableTrackCount }} unavailable tracks are hidden and will be kept in the
+        playlist.
+      </p>
+    }
+    <section class="playlist-track-section" aria-labelledby="playlist-track-heading">
+      <div class="playlist-track-heading">
+        <span class="eyebrow">YOUR COLLECTION</span>
+        <h2 id="playlist-track-heading">Tracks</h2>
+      </div>
+      <ol class="playlist-track-list">
+        @for (track of item.tracks; track $index; let index = $index) {
+          <li class="playlist-track-row">
+            <button
+              class="playlist-track-main"
+              type="button"
+              [class.playlist-track-playing]="currentTrack()?.id === track.id && isPlaying()"
+              (click)="playTrack(track)"
+            >
+              <span class="playlist-track-number">{{ index + 1 }}</span>
+              <img
+                class="playlist-track-cover"
+                [src]="track.tileCoverUrl"
+                alt=""
+                aria-hidden="true"
+                (error)="$any($event.target).style.visibility = 'hidden'"
+              />
+              <span class="playlist-track-title">
+                <strong>{{ track.title }}</strong>
+                <small>{{ track.artist }}</small>
+              </span>
+              <span class="playlist-track-duration">{{ formatTime(track.durationSeconds) }}</span>
+              <span class="playlist-track-play" aria-hidden="true">{{
+                currentTrack()?.id === track.id && isPlaying() ? '♫' : '▶'
+              }}</span>
+            </button>
+            <button
+              class="playlist-track-action"
+              type="button"
+              [disabled]="busy() || index === 0"
+              [attr.aria-label]="'Move ' + track.title + ' up'"
+              title="Move up"
+              (click)="move(index, -1)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m6 14 6-6 6 6" />
+              </svg>
+            </button>
+            <button
+              class="playlist-track-action"
+              type="button"
+              [disabled]="busy() || index === item.tracks.length - 1"
+              [attr.aria-label]="'Move ' + track.title + ' down'"
+              title="Move down"
+              (click)="move(index, 1)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m6 10 6 6 6-6" />
+              </svg>
+            </button>
+            <button
+              class="playlist-track-action playlist-track-remove"
+              type="button"
+              [disabled]="busy()"
+              [attr.aria-label]="'Remove ' + track.title + ' from playlist'"
+              title="Remove from playlist"
+              (click)="remove(index)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M5 7h14M10 11v6m4-6v6M7 7l1 13h8l1-13M9 7V4h6v3" />
+              </svg>
+            </button>
+          </li>
+        } @empty {
+          <li class="playlist-empty">Add tracks from your library.</li>
+        }
+      </ol>
+    </section>
+
+    @if (dialog() === 'rename') {
+      <div class="playlist-dialog-backdrop" (click)="closeDialog()">
+        <section
+          class="playlist-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="playlist-rename-title"
+          (click)="$event.stopPropagation()"
+          (keydown.escape)="closeDialog()"
+        >
+          <h2 id="playlist-rename-title">Rename playlist</h2>
+          <form (ngSubmit)="rename()">
+            <label for="rename-playlist">Playlist name</label>
+            <input id="rename-playlist" name="name" [(ngModel)]="name" maxlength="200" required />
+            <div class="playlist-dialog-actions">
+              <button
+                type="button"
+                class="playlist-secondary-action"
+                [disabled]="busy()"
+                (click)="closeDialog()"
+              >
+                Cancel
+              </button>
+              <button type="submit" [disabled]="busy() || !name.trim()">Save</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    }
+    @if (dialog() === 'background') {
+      <div class="playlist-dialog-backdrop" (click)="closeDialog()">
+        <section
+          class="playlist-dialog playlist-background-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="playlist-background-title"
+          (click)="$event.stopPropagation()"
+          (keydown.escape)="closeDialog()"
+        >
+          <h2 id="playlist-background-title">Change background</h2>
+          <p>Choose an image for your playlist.</p>
+          <div class="playlist-background-grid">
+            @for (background of backgrounds; track background.id) {
+              <button
+                type="button"
+                class="playlist-background-option"
+                [class.selected]="selectedBackgroundId() === background.id"
+                [attr.aria-label]="background.name"
+                [attr.aria-pressed]="selectedBackgroundId() === background.id"
+                (click)="selectBackground(background.id)"
+              >
+                <img [src]="background.url" alt="" loading="lazy" />
+              </button>
+            }
+          </div>
+          <div class="playlist-dialog-actions">
+            <button
+              type="button"
+              class="playlist-secondary-action"
+              [disabled]="busy()"
+              (click)="closeDialog()"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              [disabled]="busy() || selectedBackgroundId() === item.backgroundId"
+              (click)="saveBackground()"
+            >
+              Save background
+            </button>
+          </div>
+        </section>
+      </div>
+    }
   }
 </section>

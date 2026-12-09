@@ -11,7 +11,6 @@ import { DEMO_MODE } from '@shared/utils/api-path';
   selector: 'app-settings-page',
   imports: [FormsModule, RouterLink],
   templateUrl: './settings-page.html',
-  styleUrl: './settings-page.scss',
 })
 export class SettingsPage implements OnInit {
   private readonly auth = inject(AuthState);

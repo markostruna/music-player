@@ -1,14 +1,25 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { BUILT_IN_PLAYLISTS, BuiltInPlaylistId, PLAYLIST_BACKGROUNDS, playlistBackgroundUrl, Playlist, PlaylistService } from '@shared/services/playlist.service';
+import { ActivatedRoute, Router } from '@angular/router';
+import {
+  BUILT_IN_PLAYLISTS,
+  BuiltInPlaylistId,
+  PLAYLIST_BACKGROUNDS,
+  playlistBackgroundUrl,
+  Playlist,
+  PlaylistService,
+} from '@shared/services/playlist.service';
 import { PlayerService } from '@shared/services/player.service';
+import { formatTime } from '@shared/utils/format-time';
+import { MusicTrack } from '@shared/services/music-library-api';
+
+const MENU_WIDTH = 190;
+const MENU_HEIGHT = 230;
 
 @Component({
   selector: 'app-playlist-detail',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule],
   templateUrl: './playlist-detail.html',
-  styleUrl: '../settings-page/settings-page.scss',
 })
 export class PlaylistDetail implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -16,11 +27,20 @@ export class PlaylistDetail implements OnInit {
   private readonly service = inject(PlaylistService);
   private readonly player = inject(PlayerService);
   readonly playlist = signal<Playlist | null>(null);
-  readonly builtIn = BUILT_IN_PLAYLISTS.find((item) => item.id === this.route.snapshot.paramMap.get('id'));
+  readonly builtIn = BUILT_IN_PLAYLISTS.find(
+    (item) => item.id === this.route.snapshot.paramMap.get('id'),
+  );
   readonly backgrounds = PLAYLIST_BACKGROUNDS;
   readonly playlistBackgroundUrl = playlistBackgroundUrl;
   readonly error = signal('');
   readonly busy = signal(false);
+  readonly menuOpen = signal(false);
+  readonly menuPosition = signal<{ left: number; top: number } | null>(null);
+  readonly dialog = signal<'rename' | 'background' | null>(null);
+  readonly selectedBackgroundId = signal<number | null>(null);
+  readonly currentTrack = this.player.currentTrack;
+  readonly isPlaying = this.player.isPlaying;
+  readonly formatTime = formatTime;
   name = '';
 
   ngOnInit(): void {
@@ -30,10 +50,13 @@ export class PlaylistDetail implements OnInit {
       this.error.set('Playlist not found.');
       return;
     }
-    void this.service.get(Number(raw)).then((playlist) => {
-      this.playlist.set(playlist);
-      this.name = playlist.name;
-    }).catch(() => this.error.set('Playlist could not be loaded.'));
+    void this.service
+      .get(Number(raw))
+      .then((playlist) => {
+        this.playlist.set(playlist);
+        this.name = playlist.name;
+      })
+      .catch(() => this.error.set('Playlist could not be loaded.'));
   }
 
   async playBuiltIn(id: BuiltInPlaylistId): Promise<void> {
@@ -42,7 +65,9 @@ export class PlaylistDetail implements OnInit {
     try {
       await this.player.playBuiltIn(id);
     } catch {
-      this.error.set('Random playback could not be started. Check the music library and server connection.');
+      this.error.set(
+        'Random playback could not be started. Check the music library and server connection.',
+      );
     } finally {
       this.busy.set(false);
     }
@@ -53,27 +78,89 @@ export class PlaylistDetail implements OnInit {
     if (tracks.length) this.player.play(tracks, 0);
   }
 
-  async save(tracks = this.playlist()?.tracks ?? []): Promise<void> {
+  playTrack(track: MusicTrack): void {
+    this.player.play([track], 0);
+  }
+
+  enqueue(): void {
+    const tracks = this.playlist()?.tracks ?? [];
+    if (tracks.length) this.player.enqueue(tracks);
+  }
+
+  toggleMenu(event: Event): void {
+    event.stopPropagation();
+    if (this.menuOpen()) {
+      this.closeMenu();
+      return;
+    }
+
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    this.menuPosition.set({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8)),
+      top:
+        rect.bottom + MENU_HEIGHT > window.innerHeight
+          ? Math.max(8, rect.top - MENU_HEIGHT)
+          : rect.bottom + 4,
+    });
+    this.menuOpen.set(true);
+  }
+
+  closeMenu(): void {
+    this.menuOpen.set(false);
+    this.menuPosition.set(null);
+  }
+
+  openRenameDialog(): void {
+    this.name = this.playlist()?.name ?? '';
+    this.closeMenu();
+    this.dialog.set('rename');
+  }
+
+  openBackgroundDialog(backgroundId: number): void {
+    this.selectedBackgroundId.set(backgroundId);
+    this.closeMenu();
+    this.dialog.set('background');
+  }
+
+  selectBackground(backgroundId: number): void {
+    this.selectedBackgroundId.set(backgroundId);
+  }
+
+  closeDialog(): void {
+    this.dialog.set(null);
+    this.selectedBackgroundId.set(null);
+  }
+
+  async rename(): Promise<void> {
+    if (await this.save()) this.closeDialog();
+  }
+
+  async save(tracks = this.playlist()?.tracks ?? []): Promise<boolean> {
     const playlist = this.playlist();
-    if (!playlist || !this.name.trim() || this.busy()) return;
+    if (!playlist || !this.name.trim() || this.busy()) return false;
     this.busy.set(true);
     this.error.set('');
     try {
       this.playlist.set(await this.service.update({ ...playlist, name: this.name.trim(), tracks }));
+      return true;
     } catch {
       this.error.set('Playlist could not be saved.');
+      return false;
     } finally {
       this.busy.set(false);
     }
   }
 
-  async chooseBackground(backgroundId: number): Promise<void> {
+  async saveBackground(): Promise<void> {
     const playlist = this.playlist();
-    if (!playlist || this.busy() || playlist.backgroundId === backgroundId) return;
+    const backgroundId = this.selectedBackgroundId();
+    if (!playlist || backgroundId === null || this.busy() || playlist.backgroundId === backgroundId)
+      return;
     this.busy.set(true);
     this.error.set('');
     try {
       this.playlist.set(await this.service.update({ ...playlist, backgroundId }));
+      this.closeDialog();
     } catch {
       this.error.set('Playlist background could not be saved.');
     } finally {
