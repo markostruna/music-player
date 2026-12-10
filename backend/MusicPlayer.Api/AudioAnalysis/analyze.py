@@ -42,10 +42,12 @@ def extract_audio_features(path, duration, model, processor):
         )
         samples = np.frombuffer(result.stdout, dtype="<f4")
         if samples.size < 4800 or not np.isfinite(samples).all() or np.max(np.abs(samples)) < 1e-6:
-            raise ValueError("Audio segment is empty, silent, or invalid")
+            continue
         inputs = processor(audios=samples, sampling_rate=48000, return_tensors="pt")
         with torch.inference_mode():
             embeddings.append(torch.nn.functional.normalize(model.get_audio_features(**inputs), dim=-1)[0])
+    if not embeddings:
+        raise ValueError("No usable audio segments were found")
     return torch.nn.functional.normalize(torch.stack(embeddings).mean(dim=0, keepdim=True), dim=-1)
 
 
