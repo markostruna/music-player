@@ -207,6 +207,45 @@ public sealed class DatabaseMigrationTests
         await AssertAlbumDescriptionColumnsRemovedAsync(database);
     }
 
+    [Fact]
+    public async Task GenreAnalysisMigrationClearsPredictionsUntilTheyAreReanalyzed()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<MusicDbContext>()
+            .UseSqlite(connection)
+            .Options;
+        await using var database = new MusicDbContext(options);
+        await database.Database.MigrateAsync("20261210182831_AddSmartShuffleHistoryAndTrackGenres");
+
+        var root = new MusicSourceRoot { Name = "Music", Path = "C:\\Music" };
+        database.SourceRoots.Add(root);
+        await database.SaveChangesAsync();
+        var folder = new MusicFolder { SourceRootId = root.Id, Name = "Music", RelativePath = "" };
+        database.Folders.Add(folder);
+        await database.SaveChangesAsync();
+        var track = new MusicTrack
+        {
+            SourceRootId = root.Id,
+            FolderId = folder.Id,
+            RelativePath = "song.mp3",
+            Title = "Song",
+            PredictedGenre = "pop",
+        };
+        database.Tracks.Add(track);
+        await database.SaveChangesAsync();
+        await database.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "TrackAudioAnalyses"
+                ("TrackId", "FileSize", "LastWriteTime", "Version", "Genre", "EmbeddingJson")
+            VALUES ({track.Id}, 1, {DateTimeOffset.UnixEpoch}, 1, 'pop', '[]')
+            """);
+
+        await DatabaseMigrationInitializer.MigrateAsync(database);
+
+        database.ChangeTracker.Clear();
+        Assert.Equal("", (await database.Tracks.SingleAsync()).PredictedGenre);
+    }
+
     private static async Task AssertAlbumDescriptionColumnsRemovedAsync(MusicDbContext database)
     {
         await using var command = database.Database.GetDbConnection().CreateCommand();

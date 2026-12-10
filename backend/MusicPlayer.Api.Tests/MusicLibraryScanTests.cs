@@ -48,6 +48,7 @@ public sealed class MusicLibraryScanTests : IAsyncLifetime
         Assert.Equal("rock", first.PredictedGenre);
         Assert.Equal(512, System.Text.Json.JsonSerializer.Deserialize<float[]>(
             (await database.TrackAudioAnalyses.SingleAsync()).EmbeddingJson)!.Length);
+        Assert.Equal(0.1f, (await database.TrackAudioAnalyses.SingleAsync()).GenreMargin);
         Assert.False(await worker.AnalyzeNextAsync(CancellationToken.None));
 
         File.SetLastWriteTimeUtc(firstPath, File.GetLastWriteTimeUtc(firstPath).AddSeconds(10));
@@ -109,17 +110,85 @@ public sealed class MusicLibraryScanTests : IAsyncLifetime
         Assert.Equal(["Rock", "Jazz"], genres);
     }
 
+    [Fact]
+    public async Task AudioAnalysisUsesTagsAsEvidenceAndSuppressesUncertainGenres()
+    {
+        var matchingPath = Path.Combine(sourceDirectory, "matching.wav");
+        var conflictingPath = Path.Combine(sourceDirectory, "conflicting.wav");
+        var uncertainPath = Path.Combine(sourceDirectory, "uncertain.wav");
+        await CreateWaveFileAsync(matchingPath);
+        await CreateWaveFileAsync(conflictingPath);
+        await CreateWaveFileAsync(uncertainPath);
+        foreach (var path in new[] { matchingPath, conflictingPath })
+        {
+            using var audio = TagLib.File.Create(path);
+            audio.Tag.Genres = ["Rock"];
+            audio.Save();
+        }
+
+        var root = await library.AddRootAsync(
+            new CreateSourceRootRequest { Name = "Music", Path = sourceDirectory }, CancellationToken.None);
+        await library.ScanAsync(root.Id, CancellationToken.None);
+        var options = new DbContextOptionsBuilder<MusicDbContext>().UseSqlite(connection).Options;
+        await using var services = new ServiceCollection()
+            .AddScoped(_ => new MusicDbContext(options))
+            .AddSingleton<IMusicLibraryService>(library)
+            .BuildServiceProvider();
+        var analyzer = new StubAudioAnalyzer
+        {
+            ResultFactory = (path, taggedGenres) =>
+            {
+                if (path == matchingPath)
+                {
+                    Assert.Contains("Rock", taggedGenres);
+                    return Result("rock", 0.01f, 0.34f, true, true, 0.35f);
+                }
+                if (path == conflictingPath)
+                {
+                    Assert.Contains("Rock", taggedGenres);
+                    return Result("jazz", 0.1f, 0.2f, true, false, 0.35f);
+                }
+                Assert.Empty(taggedGenres);
+                return Result("jazz", 0.01f, -1, false, false, 0.35f);
+            },
+        };
+        var worker = new AudioAnalysisWorker(services.GetRequiredService<IServiceScopeFactory>(),
+            analyzer, NullLogger<AudioAnalysisWorker>.Instance);
+
+        for (var index = 0; index < 3; index++)
+            Assert.True(await worker.AnalyzeNextAsync(CancellationToken.None));
+
+        database.ChangeTracker.Clear();
+        Assert.Equal("rock", (await database.Tracks.SingleAsync(track => track.RelativePath == "matching.wav")).PredictedGenre);
+        Assert.Equal("", (await database.Tracks.SingleAsync(track => track.RelativePath == "conflicting.wav")).PredictedGenre);
+        Assert.Equal("", (await database.Tracks.SingleAsync(track => track.RelativePath == "uncertain.wav")).PredictedGenre);
+        var conflict = await database.TrackAudioAnalyses.SingleAsync(analysis =>
+            analysis.Track!.RelativePath == "conflicting.wav");
+        Assert.Equal("jazz", conflict.Genre);
+        Assert.False(conflict.GenreTagAgreement);
+        Assert.Equal(0.1f, conflict.GenreMargin);
+
+        static AudioAnalysisResult Result(
+            string genre, float margin, float taggedScore, bool hasComparableTag, bool agrees, float score) =>
+            new(Enumerable.Repeat(0.1f, 512).ToArray(), genre, null, score, margin,
+                taggedScore, hasComparableTag, agrees);
+    }
+
     private sealed class StubAudioAnalyzer : IAudioAnalyzer
     {
         public int Calls { get; private set; }
         public List<string> Paths { get; } = [];
         public Action<string>? OnAnalyze { get; init; }
-        public Task<AudioAnalysisResult> AnalyzeAsync(string path, double duration, CancellationToken cancellationToken)
+        public Func<string, IReadOnlyList<string>, AudioAnalysisResult>? ResultFactory { get; init; }
+        public Task<AudioAnalysisResult> AnalyzeAsync(
+            string path, double duration, IReadOnlyList<string> taggedGenres, CancellationToken cancellationToken)
         {
             Calls++;
             Paths.Add(path);
             OnAnalyze?.Invoke(path);
-            return Task.FromResult(new AudioAnalysisResult(Enumerable.Repeat(0.1f, 512).ToArray(), "rock", null));
+            return Task.FromResult(ResultFactory?.Invoke(path, taggedGenres)
+                ?? new AudioAnalysisResult(Enumerable.Repeat(0.1f, 512).ToArray(), "rock", null,
+                    0.35f, 0.1f, -1, false, false));
         }
         public void Reset() { }
     }

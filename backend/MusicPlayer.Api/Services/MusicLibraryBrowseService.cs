@@ -156,7 +156,11 @@ public sealed class MusicLibraryBrowseService(MusicDbContext database)
     {
         var genres = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(track.Genre)) genres.Add(track.Genre.Trim());
-        if (!string.IsNullOrWhiteSpace(track.PredictedGenre)) genres.Add(track.PredictedGenre.Trim());
+        var analysis = track.AudioAnalysis;
+        if (analysis is not null && analysis.Version == AudioAnalysisWorker.AnalysisVersion
+            && analysis.FileSize == track.FileSize && analysis.LastWriteTime == track.LastWriteTime
+            && !string.IsNullOrWhiteSpace(track.PredictedGenre))
+            genres.Add(track.PredictedGenre.Trim());
         foreach (var genre in JsonSerializer.Deserialize<string[]>(track.GenresJson) ?? [])
         {
             if (!string.IsNullOrWhiteSpace(genre)) genres.Add(genre.Trim());

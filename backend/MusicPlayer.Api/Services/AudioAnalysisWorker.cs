@@ -11,7 +11,9 @@ public sealed class AudioAnalysisWorker(
     IAudioAnalyzer analyzer,
     ILogger<AudioAnalysisWorker> logger) : BackgroundService
 {
-    internal const int AnalysisVersion = 1;
+    internal const int AnalysisVersion = 2;
+    // This is a raw cosine-score gap, not a calibrated probability.
+    internal const float MinimumGenreMargin = 0.02f;
     private readonly Dictionary<int, DateTimeOffset> failed = new();
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -94,7 +96,9 @@ public sealed class AudioAnalysisWorker(
             return true;
         }
 
-        var result = await analyzer.AnalyzeAsync(media.FullPath, track.DurationSeconds, cancellationToken);
+        var taggedGenres = GetTaggedGenres(track);
+        var result = await analyzer.AnalyzeAsync(
+            media.FullPath, track.DurationSeconds, taggedGenres, cancellationToken);
         if (result.Error is not null)
         {
             logger.LogWarning("Could not analyze track {TrackId}: {Error}", track.Id, result.Error);
@@ -104,7 +108,10 @@ public sealed class AudioAnalysisWorker(
         if (result.Embedding is null || result.Embedding.Length != 512
             || result.Embedding.Any(value => !float.IsFinite(value))
             || !result.Embedding.Any(value => value != 0)
-            || string.IsNullOrWhiteSpace(result.Genre) || result.Genre.Length > 256)
+            || string.IsNullOrWhiteSpace(result.Genre) || result.Genre.Length > 256
+            || !float.IsFinite(result.GenreScore) || result.GenreScore is < -1 or > 1
+            || !float.IsFinite(result.GenreMargin) || result.GenreMargin is < 0 or > 2
+            || !float.IsFinite(result.TaggedGenreScore) || result.TaggedGenreScore is < -1 or > 1)
             throw new JsonException("The audio analysis response was invalid.");
 
         info.Refresh();
@@ -130,10 +137,28 @@ public sealed class AudioAnalysisWorker(
         analysis.LastWriteTime = snapshotTime;
         analysis.Version = AnalysisVersion;
         analysis.Genre = result.Genre;
+        analysis.GenreScore = result.GenreScore;
+        analysis.GenreMargin = result.GenreMargin;
+        analysis.TaggedGenreScore = result.TaggedGenreScore;
+        analysis.HasComparableTaggedGenre = result.HasComparableTaggedGenre;
+        analysis.GenreTagAgreement = result.GenreTagAgreement;
         analysis.EmbeddingJson = JsonSerializer.Serialize(result.Embedding, JsonOptions);
-        track.PredictedGenre = result.Genre;
+        track.PredictedGenre = result.HasComparableTaggedGenre
+            ? result.GenreTagAgreement ? result.Genre : ""
+            : result.GenreMargin >= MinimumGenreMargin ? result.Genre : "";
         await database.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    private static string[] GetTaggedGenres(MusicTrack track)
+    {
+        var genres = JsonSerializer.Deserialize<string[]>(track.GenresJson) ?? [];
+        return genres.Append(track.Genre)
+            .Where(value => !string.IsNullOrWhiteSpace(value) && value.Length <= 128)
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(20)
+            .ToArray();
     }
 
 }

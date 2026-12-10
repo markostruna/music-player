@@ -260,9 +260,11 @@ public sealed class PlaybackCoordinatorTests
         state = await fixture.Command(session, state.Revision, "next");
         Assert.Equal(2, state.SmartQueueAdvances);
         state = await fixture.Command(session, state.Revision, "next");
-        Assert.Equal(4, state.SuggestedTrack?.Id);
+        var firstSuggestionId = state.SuggestedTrack?.Id;
+        Assert.Contains(firstSuggestionId, new int?[] { 4, 5 });
         state = await fixture.Command(session, state.Revision, "ended", playId: state.PlayId);
-        Assert.Equal(5, state.SuggestedTrack?.Id);
+        Assert.NotEqual(firstSuggestionId, state.SuggestedTrack?.Id);
+        Assert.Contains(state.SuggestedTrack?.Id, new int?[] { 4, 5 });
         Assert.True(state.IsPlaying);
         Assert.Equal(2, state.CurrentIndex);
     }

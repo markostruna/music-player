@@ -471,8 +471,23 @@ namespace MusicPlayer.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<float>("GenreMargin")
+                        .HasColumnType("REAL");
+
+                    b.Property<float>("GenreScore")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("GenreTagAgreement")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HasComparableTaggedGenre")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTimeOffset>("LastWriteTime")
                         .HasColumnType("TEXT");
+
+                    b.Property<float>("TaggedGenreScore")
+                        .HasColumnType("REAL");
 
                     b.Property<int>("Version")
                         .HasColumnType("INTEGER");

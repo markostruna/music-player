@@ -3,11 +3,20 @@ using System.Text.Json;
 
 namespace MusicPlayer.Api.Services;
 
-public sealed record AudioAnalysisResult(float[]? Embedding, string? Genre, string? Error);
+public sealed record AudioAnalysisResult(
+    float[]? Embedding,
+    string? Genre,
+    string? Error,
+    float GenreScore = 0,
+    float GenreMargin = 0,
+    float TaggedGenreScore = -1,
+    bool HasComparableTaggedGenre = false,
+    bool GenreTagAgreement = false);
 
 public interface IAudioAnalyzer
 {
-    Task<AudioAnalysisResult> AnalyzeAsync(string path, double duration, CancellationToken cancellationToken);
+    Task<AudioAnalysisResult> AnalyzeAsync(
+        string path, double duration, IReadOnlyList<string> taggedGenres, CancellationToken cancellationToken);
     void Reset();
 }
 
@@ -17,10 +26,12 @@ public sealed class ClapAudioAnalyzer(
     private Process? process;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public async Task<AudioAnalysisResult> AnalyzeAsync(string path, double duration, CancellationToken cancellationToken)
+    public async Task<AudioAnalysisResult> AnalyzeAsync(
+        string path, double duration, IReadOnlyList<string> taggedGenres, CancellationToken cancellationToken)
     {
         var worker = EnsureProcess();
-        await worker.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { path, duration }, JsonOptions));
+        await worker.StandardInput.WriteLineAsync(
+            JsonSerializer.Serialize(new { path, duration, taggedGenres }, JsonOptions));
         await worker.StandardInput.FlushAsync(cancellationToken);
         var line = await worker.StandardOutput.ReadLineAsync(cancellationToken).AsTask()
             .WaitAsync(TimeSpan.FromMinutes(10), cancellationToken)
