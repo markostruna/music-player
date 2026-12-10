@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import {
   Component,
   ElementRef,
@@ -22,8 +23,10 @@ import { PlaybackDevice } from '@shared/services/playback-sync-api';
 })
 export class NowPlayingPage {
   protected readonly player = inject(PlayerService);
+  private readonly document = inject(DOCUMENT);
   private readonly libraryApi = inject(MusicLibraryApi);
   protected readonly track = this.player.currentTrack;
+  protected readonly isFullscreen = signal(false);
   protected readonly formatTime = formatTime;
   protected readonly artistImageUrl = signal('');
   protected readonly artistImageError = signal('');
@@ -41,6 +44,18 @@ export class NowPlayingPage {
   );
 
   constructor() {
+    effect((onCleanup) => {
+      const fullscreen = this.isFullscreen();
+      const documentElement = this.document.documentElement;
+      const body = this.document.body;
+      documentElement.style.overflow = fullscreen ? 'hidden' : '';
+      body.style.overflow = fullscreen ? 'hidden' : '';
+      onCleanup(() => {
+        documentElement.style.overflow = '';
+        body.style.overflow = '';
+      });
+    });
+
     afterRenderEffect(() => {
       const currentIndex = this.player.currentIndex();
       this.player.queue();
@@ -93,5 +108,41 @@ export class NowPlayingPage {
   protected selectPlaybackDevice(device: PlaybackDevice): void {
     if (this.player.isCurrentDeviceId(device.id)) this.player.playOnThisDevice();
     else this.player.transferTo(device.id);
+  }
+
+  protected seekFullscreen(event: Event): void {
+    this.player.seek(Number((event.target as HTMLInputElement).value));
+  }
+
+  protected openFullscreen(): void {
+    if (this.isFullscreen()) return;
+
+    window.history.pushState(
+      { ...(window.history.state ?? {}), nowPlayingFullscreen: true },
+      '',
+      window.location.href,
+    );
+    this.isFullscreen.set(true);
+  }
+
+  protected closeFullscreen(): void {
+    if (!this.isFullscreen()) return;
+
+    window.history.replaceState(
+      { ...(window.history.state ?? {}), nowPlayingFullscreen: false },
+      '',
+      window.location.href,
+    );
+    this.isFullscreen.set(false);
+  }
+
+  @HostListener('window:popstate')
+  protected closeFullscreenOnBack(): void {
+    if (this.isFullscreen()) this.isFullscreen.set(false);
+  }
+
+  @HostListener('window:keydown.escape')
+  protected closeFullscreenOnEscape(): void {
+    this.closeFullscreen();
   }
 }
