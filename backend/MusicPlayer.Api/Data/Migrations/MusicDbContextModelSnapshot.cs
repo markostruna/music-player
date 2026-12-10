@@ -251,6 +251,11 @@ namespace MusicPlayer.Api.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("GenresJson")
+                        .IsRequired()
+                        .HasMaxLength(4096)
+                        .HasColumnType("TEXT");
+
                     b.Property<long?>("ImportedAtUnixMilliseconds")
                         .HasColumnType("INTEGER");
 
@@ -421,6 +426,10 @@ namespace MusicPlayer.Api.Data.Migrations
 
                     b.Property<bool>("SmartShuffle")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SmartShuffleRecentTrackIdsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<int?>("SuggestedTrackId")
                         .HasColumnType("INTEGER");

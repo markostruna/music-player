@@ -169,6 +169,7 @@ public sealed class DatabaseMigrationTests
         await database.Database.EnsureCreatedAsync();
         await database.Database.ExecuteSqlRawAsync("DROP TABLE PlaylistTracks; DROP TABLE Playlists; DROP TABLE PlaybackHistory; DROP TABLE PlaybackStates; DROP TABLE TrackAudioAnalyses;");
         await database.Database.ExecuteSqlRawAsync("""ALTER TABLE "Tracks" DROP COLUMN "PredictedGenre" """);
+        await database.Database.ExecuteSqlRawAsync("""ALTER TABLE "Tracks" DROP COLUMN "GenresJson" """);
         await database.Database.ExecuteSqlRawAsync(
             """ALTER TABLE "Tracks" DROP COLUMN "ImportedAtUnixMilliseconds" """);
         await database.Database.ExecuteSqlRawAsync(

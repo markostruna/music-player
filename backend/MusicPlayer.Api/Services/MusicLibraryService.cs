@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using MusicPlayer.Api.Contracts;
 using MusicPlayer.Api.Data;
 using IArtistProvider = MusicPlayer.Api.Services.Identification.IArtistProvider;
@@ -399,6 +400,7 @@ public sealed class MusicLibraryService(
                 track.Album = string.IsNullOrWhiteSpace(tag.Album) ? folder.Name : tag.Album.Trim();
                 track.AlbumArtist = JoinArtistTags(tag.AlbumArtists, string.Empty);
                 track.Genre = FirstTag(tag.Genres, string.Empty);
+                track.GenresJson = JsonSerializer.Serialize(NormalizeGenres(tag.Genres));
                 if (track.FileSize != fileInfo.Length ||
                     track.LastWriteTime != new DateTimeOffset(fileInfo.LastWriteTimeUtc, TimeSpan.Zero))
                     track.PredictedGenre = "";
@@ -1833,7 +1835,11 @@ public sealed class MusicLibraryService(
         if (changes.Artist is not null) track.Artist = string.IsNullOrWhiteSpace(changes.Artist) ? "Unknown artist" : changes.Artist.Trim();
         if (changes.Album is not null) track.Album = string.IsNullOrWhiteSpace(changes.Album) ? "Unknown album" : changes.Album.Trim();
         if (changes.AlbumArtist is not null) track.AlbumArtist = changes.AlbumArtist.Trim();
-        if (changes.Genre is not null) track.Genre = changes.Genre.Trim();
+        if (changes.Genre is not null)
+        {
+            track.Genre = changes.Genre.Trim();
+            track.GenresJson = JsonSerializer.Serialize(NormalizeGenres([changes.Genre]));
+        }
         if (changes.TrackNumber.HasValue) track.TrackNumber = changes.TrackNumber.Value;
         if (changes.DiscNumber.HasValue) track.DiscNumber = changes.DiscNumber.Value;
         if (changes.Year.HasValue) track.Year = changes.Year.Value;
@@ -1979,6 +1985,12 @@ public sealed class MusicLibraryService(
 
     private static string FirstTag(string[]? tags, string fallback) =>
         tags?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim() ?? fallback;
+
+    private static string[] NormalizeGenres(IEnumerable<string>? genres) =>
+        genres?.Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray() ?? [];
 
     private static string JoinArtistTags(string[]? tags, string fallback)
     {

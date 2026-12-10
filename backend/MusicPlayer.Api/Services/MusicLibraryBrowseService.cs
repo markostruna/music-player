@@ -74,9 +74,105 @@ public sealed class MusicLibraryBrowseService(MusicDbContext database)
         return (await GetTracksByIdsAsync([id], cancellationToken)).SingleOrDefault();
     }
 
+    public Task<TrackResponse?> FindSmartShuffleTrackAsync(
+        int trackId, IReadOnlyList<int> excludedIds, CancellationToken cancellationToken) =>
+        FindSmartShuffleTrackAsync(trackId, excludedIds, Random.Shared, cancellationToken);
+
+    internal async Task<TrackResponse?> FindSmartShuffleTrackAsync(
+        int trackId, IReadOnlyList<int> excludedIds, Random random, CancellationToken cancellationToken)
+    {
+        var source = await AvailableTracks().Include(track => track.AudioAnalysis)
+            .SingleOrDefaultAsync(track => track.Id == trackId, cancellationToken);
+        if (source is null) return null;
+
+        var excluded = excludedIds.ToHashSet();
+        excluded.Add(trackId);
+        var sourceVector = GetCurrentEmbedding(source);
+        var sourceGenres = GetGenreSet(source);
+        var candidates = AvailableTracks().Include(track => track.AudioAnalysis)
+            .Where(track => !excluded.Contains(track.Id));
+        var scored = new List<(int Id, string Artist, double Score)>();
+        var randomFallbackIds = new List<int>();
+        await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(cancellationToken))
+        {
+            randomFallbackIds.Add(candidate.Id);
+            var artist = candidate.Artist.Trim();
+            var artistMatch = IsKnownArtist(source.Artist) && IsKnownArtist(artist)
+                && source.Artist.Trim().Equals(artist, StringComparison.OrdinalIgnoreCase);
+            var genreSimilarity = JaccardSimilarity(sourceGenres, GetGenreSet(candidate));
+            var audioSimilarity = sourceVector is null
+                ? -1
+                : CosineSimilarity(sourceVector, GetCurrentEmbedding(candidate));
+            if (!artistMatch && genreSimilarity == 0 && audioSimilarity < 0.6)
+                continue;
+
+            var score = (artistMatch ? 0.4 : 0)
+                + genreSimilarity * 0.3
+                + (audioSimilarity >= 0.6 ? audioSimilarity * 0.3 : 0);
+            scored.Add((candidate.Id, artist, score));
+        }
+
+        if (scored.Count == 0)
+        {
+            if (randomFallbackIds.Count == 0) return null;
+            var fallbackId = randomFallbackIds[random.Next(randomFallbackIds.Count)];
+            return (await GetTracksByIdsAsync([fallbackId], cancellationToken)).SingleOrDefault();
+        }
+
+        var topCandidates = new List<(int Id, double Score)>();
+        var artistCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in scored.OrderByDescending(item => item.Score).ThenBy(item => item.Id))
+        {
+            var artistKey = IsKnownArtist(candidate.Artist)
+                ? candidate.Artist.Trim()
+                : $"unknown-{candidate.Id}";
+            artistCounts.TryGetValue(artistKey, out var artistCount);
+            if (artistCount >= 2) continue;
+            artistCounts[artistKey] = artistCount + 1;
+            topCandidates.Add((candidate.Id, candidate.Score));
+            if (topCandidates.Count == 10) break;
+        }
+
+        var totalWeight = topCandidates.Sum(item => item.Score);
+        var selectedWeight = random.NextDouble() * totalWeight;
+        var selectedId = topCandidates[^1].Id;
+        foreach (var candidate in topCandidates)
+        {
+            selectedWeight -= candidate.Score;
+            if (selectedWeight < 0)
+            {
+                selectedId = candidate.Id;
+                break;
+            }
+        }
+        return (await GetTracksByIdsAsync([selectedId], cancellationToken)).SingleOrDefault();
+    }
+
     private static bool GenresMatch(string left, string right) =>
         !string.IsNullOrWhiteSpace(left)
         && left.Trim().Equals(right.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static HashSet<string> GetGenreSet(MusicTrack track)
+    {
+        var genres = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(track.Genre)) genres.Add(track.Genre.Trim());
+        if (!string.IsNullOrWhiteSpace(track.PredictedGenre)) genres.Add(track.PredictedGenre.Trim());
+        foreach (var genre in JsonSerializer.Deserialize<string[]>(track.GenresJson) ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(genre)) genres.Add(genre.Trim());
+        }
+        return genres;
+    }
+
+    private static double JaccardSimilarity(HashSet<string> left, HashSet<string> right)
+    {
+        if (left.Count == 0 || right.Count == 0) return 0;
+        var intersection = left.Count(right.Contains);
+        return (double)intersection / (left.Count + right.Count - intersection);
+    }
+
+    private static bool IsKnownArtist(string artist) =>
+        artist.Length > 0 && !artist.Equals("Unknown artist", StringComparison.OrdinalIgnoreCase);
 
     private static float[]? GetCurrentEmbedding(MusicTrack track)
     {

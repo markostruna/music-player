@@ -28,6 +28,9 @@ public sealed class MusicTrack
     [MaxLength(256)]
     public string Genre { get; set; } = "";
 
+    [MaxLength(4096)]
+    public string GenresJson { get; set; } = "[]";
+
     [MaxLength(256)]
     public string PredictedGenre { get; set; } = "";
 

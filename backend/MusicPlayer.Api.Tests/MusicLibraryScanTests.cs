@@ -87,6 +87,28 @@ public sealed class MusicLibraryScanTests : IAsyncLifetime
         Assert.Equal(first.Id, Assert.Single(jazz.Items).Id);
     }
 
+    [Fact]
+    public async Task ScanPersistsAllDistinctGenreTags()
+    {
+        var path = Path.Combine(sourceDirectory, "tagged.wav");
+        await CreateWaveFileAsync(path);
+        using (var audio = TagLib.File.Create(path))
+        {
+            audio.Tag.Genres = ["Rock", "Jazz", "rock"];
+            audio.Save();
+        }
+
+        var root = await library.AddRootAsync(
+            new CreateSourceRootRequest { Name = "Music", Path = sourceDirectory }, CancellationToken.None);
+        await library.ScanAsync(root.Id, CancellationToken.None);
+        var track = await database.Tracks.SingleAsync();
+
+        Assert.Equal("Rock", track.Genre);
+        var genres = System.Text.Json.JsonSerializer.Deserialize<string[]>(track.GenresJson);
+        Assert.NotNull(genres);
+        Assert.Equal(["Rock", "Jazz"], genres);
+    }
+
     private sealed class StubAudioAnalyzer : IAudioAnalyzer
     {
         public int Calls { get; private set; }

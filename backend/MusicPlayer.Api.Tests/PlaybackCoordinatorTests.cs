@@ -38,9 +38,11 @@ public sealed class PlaybackCoordinatorTests
         Assert.Equal(11, onlyOther!.Id);
     }
 
-    private sealed class FixedRandom(int value) : Random
+    private sealed class FixedRandom(double value) : Random
     {
-        public override int Next(int maxValue) => value % maxValue;
+        public override int Next(int maxValue) =>
+            value >= 1 ? maxValue - 1 : (int)(value * maxValue);
+        public override double NextDouble() => value >= 1 ? 0.99 : value;
     }
 
     [Fact]
@@ -107,6 +109,89 @@ public sealed class PlaybackCoordinatorTests
     }
 
     [Fact]
+    public async Task SmartShuffleRanksGenreOverlapAndAudioSimilarityAndExcludesCandidates()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Database.Tracks.AddRange(
+            new MusicTrack
+            {
+                Id = 3, SourceRootId = 1, FolderId = 1, RelativePath = "3.mp3", Title = "Same artist",
+                Artist = "Source Artist",
+            },
+            new MusicTrack
+            {
+                Id = 4, SourceRootId = 1, FolderId = 1, RelativePath = "4.mp3", Title = "Both genres",
+                GenresJson = "[\"Rock\",\"Jazz\"]",
+            },
+            new MusicTrack
+            {
+                Id = 5, SourceRootId = 1, FolderId = 1, RelativePath = "5.mp3", Title = "One genre",
+                GenresJson = "[\"Rock\"]",
+            },
+            new MusicTrack
+            {
+                Id = 6, SourceRootId = 1, FolderId = 1, RelativePath = "6.mp3", Title = "Similar audio",
+            });
+        var source = await fixture.Database.Tracks.SingleAsync(track => track.Id == 1);
+        source.Genre = "Rock";
+        source.GenresJson = "[\"Rock\",\"Jazz\"]";
+        source.Artist = "Source Artist";
+        static string Vector(int index) =>
+            System.Text.Json.JsonSerializer.Serialize(Enumerable.Range(0, 512).Select(i => i == index ? 1f : 0f));
+        fixture.Database.TrackAudioAnalyses.AddRange(
+            new TrackAudioAnalysis { TrackId = 1, Version = AudioAnalysisWorker.AnalysisVersion, Genre = "rock", EmbeddingJson = Vector(0) },
+            new TrackAudioAnalysis { TrackId = 6, Version = AudioAnalysisWorker.AnalysisVersion, Genre = "rock", EmbeddingJson = Vector(0) });
+        await fixture.Database.SaveChangesAsync();
+        var library = new MusicLibraryBrowseService(fixture.Database);
+
+        Assert.Equal(3, (await library.FindSmartShuffleTrackAsync(1, [1, 2], new FixedRandom(0), CancellationToken.None))?.Id);
+        Assert.Equal(4, (await library.FindSmartShuffleTrackAsync(1, [1, 2], new FixedRandom(0.45), CancellationToken.None))?.Id);
+        Assert.Equal(5, (await library.FindSmartShuffleTrackAsync(1, [1, 2, 3, 4, 6], new FixedRandom(0.99), CancellationToken.None))?.Id);
+    }
+
+    [Fact]
+    public async Task SmartShuffleFallsBackToAnAvailableUnexcludedTrack()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Database.Tracks.AddRange(
+            new MusicTrack { Id = 3, SourceRootId = 1, FolderId = 1, RelativePath = "3.mp3", Title = "Fallback one" },
+            new MusicTrack { Id = 4, SourceRootId = 1, FolderId = 1, RelativePath = "4.mp3", Title = "Fallback two" });
+        await fixture.Database.SaveChangesAsync();
+        var library = new MusicLibraryBrowseService(fixture.Database);
+
+        Assert.Equal(3, (await library.FindSmartShuffleTrackAsync(1, [1, 2, 4], new FixedRandom(0), CancellationToken.None))?.Id);
+        Assert.Null(await library.FindSmartShuffleTrackAsync(1, [1, 2, 3, 4], new FixedRandom(0), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SmartShuffleRemembersSuggestionsAcrossRestartAndClearsHistoryWhenDisabled()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        foreach (var track in await fixture.Database.Tracks.ToListAsync())
+            track.Genre = "Rock";
+        fixture.Database.Tracks.AddRange(
+            new MusicTrack { Id = 3, SourceRootId = 1, FolderId = 1, RelativePath = "3.mp3", Title = "Candidate one", Genre = "Rock" },
+            new MusicTrack { Id = 4, SourceRootId = 1, FolderId = 1, RelativePath = "4.mp3", Title = "Candidate two", Genre = "Rock" });
+        await fixture.Database.SaveChangesAsync();
+        var session = Guid.NewGuid().ToString();
+        var state = await fixture.Poll(session, -1);
+        state = await fixture.Command(session, state.Revision, "play", [1, 2], 0);
+        state = await fixture.Command(session, state.Revision, "mode-smart");
+        state = await fixture.Command(session, state.Revision, "next");
+        state = await fixture.Command(session, state.Revision, "next");
+        var firstSuggestionId = state.SuggestedTrack!.Id;
+
+        fixture.Coordinator = new PlaybackCoordinator(fixture.Clock);
+        state = await fixture.Poll(session, -1);
+        Assert.Equal(firstSuggestionId, state.SuggestedTrack?.Id);
+        state = await fixture.Command(session, state.Revision, "ended", playId: state.PlayId);
+        Assert.NotEqual(firstSuggestionId, state.SuggestedTrack?.Id);
+
+        state = await fixture.Command(session, state.Revision, "mode-normal");
+        Assert.Equal("[]", (await fixture.Database.PlaybackStates.SingleAsync()).SmartShuffleRecentTrackIdsJson);
+    }
+
+    [Fact]
     public async Task SmartShuffleInsertsOutsideQueueAfterThreeAdvancesAndResumesAfterRestart()
     {
         await using var fixture = await Fixture.CreateAsync();
@@ -164,7 +249,8 @@ public sealed class PlaybackCoordinatorTests
         await using var fixture = await Fixture.CreateAsync();
         fixture.Database.Tracks.AddRange(
             new MusicTrack { Id = 3, SourceRootId = 1, FolderId = 1, RelativePath = "3.mp3", Title = "Three", Genre = "Rock" },
-            new MusicTrack { Id = 4, SourceRootId = 1, FolderId = 1, RelativePath = "4.mp3", Title = "Suggestion", Genre = "Rock" });
+            new MusicTrack { Id = 4, SourceRootId = 1, FolderId = 1, RelativePath = "4.mp3", Title = "Suggestion", Genre = "Rock" },
+            new MusicTrack { Id = 5, SourceRootId = 1, FolderId = 1, RelativePath = "5.mp3", Title = "Next suggestion", Genre = "Rock" });
         await fixture.Database.SaveChangesAsync();
         var session = Guid.NewGuid().ToString();
         var state = await fixture.Poll(session, -1);
@@ -176,7 +262,7 @@ public sealed class PlaybackCoordinatorTests
         state = await fixture.Command(session, state.Revision, "next");
         Assert.Equal(4, state.SuggestedTrack?.Id);
         state = await fixture.Command(session, state.Revision, "ended", playId: state.PlayId);
-        Assert.Equal(3, state.SuggestedTrack?.Id);
+        Assert.Equal(5, state.SuggestedTrack?.Id);
         Assert.True(state.IsPlaying);
         Assert.Equal(2, state.CurrentIndex);
     }
@@ -206,10 +292,18 @@ public sealed class PlaybackCoordinatorTests
         state = await fixture.Poll(session, -1);
         Assert.Equal(2, state.SuggestedTrack?.Id);
         state = await fixture.Command(session, state.Revision, "ended", playId: state.PlayId);
-        Assert.Equal(1, state.SuggestedTrack?.Id);
-        Assert.True(state.IsPlaying);
-        state = await fixture.Command(session, state.Revision, "next");
-        Assert.Equal(2, state.SuggestedTrack?.Id);
+        if (mode == "mode-smart")
+        {
+            Assert.Equal(2, state.SuggestedTrack?.Id);
+            Assert.False(state.IsPlaying);
+        }
+        else
+        {
+            Assert.Equal(1, state.SuggestedTrack?.Id);
+            Assert.True(state.IsPlaying);
+            state = await fixture.Command(session, state.Revision, "next");
+            Assert.Equal(2, state.SuggestedTrack?.Id);
+        }
     }
 
     [Fact]

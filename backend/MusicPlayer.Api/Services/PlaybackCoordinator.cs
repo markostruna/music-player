@@ -166,6 +166,7 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
                     state.SmartQueueAdvances = 0;
                     state.SuggestedTrackId = null;
                     state.Repeat = false;
+                    ResetSmartShuffleHistory(state);
                     startTrack = true;
                     break;
                 case "play":
@@ -188,6 +189,9 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
                         state.CurrentIndex = request.Index.Value;
                         state.SuggestedTrackId = null;
                         state.SmartQueueAdvances = 0;
+                        ResetSmartShuffleHistory(state);
+                        if (state.SmartShuffle)
+                            AddSmartShuffleHistory(state, queue[state.CurrentIndex]);
                         startTrack = true;
                     }
                     else
@@ -221,6 +225,8 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
                     var previousTrackId = state.SuggestedTrackId
                         ?? (state.CurrentIndex >= 0 && state.CurrentIndex < queue.Length
                             ? queue[state.CurrentIndex] : (int?)null);
+                    if (state.SmartShuffle && previousTrackId is int completedTrackId)
+                        AddSmartShuffleHistory(state, completedTrackId);
                     if (wasSuggestion)
                     {
                         state.SuggestedTrackId = null;
@@ -231,11 +237,14 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
                         if (state.SmartQueueAdvances >= 3)
                         {
                             state.SmartQueueAdvances = 0;
-                            var suggestion = await library.FindSimilarTrackAsync(
-                                queue[state.CurrentIndex], queue, cancellationToken);
+                            var suggestion = await library.FindSmartShuffleTrackAsync(
+                                queue[state.CurrentIndex],
+                                queue.Concat(ReadSmartShuffleHistory(state)).Distinct().ToArray(),
+                                cancellationToken);
                             if (suggestion is not null)
                             {
                                 state.SuggestedTrackId = suggestion.Id;
+                                AddSmartShuffleHistory(state, suggestion.Id);
                                 startTrack = true;
                                 break;
                             }
@@ -270,11 +279,17 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
                     }
                     else if (previousTrackId is int finishedTrackId)
                     {
-                        var suggestion = await library.FindSimilarTrackAsync(
-                            finishedTrackId, [], cancellationToken);
+                        var suggestion = state.SmartShuffle
+                            ? await library.FindSmartShuffleTrackAsync(
+                                finishedTrackId,
+                                queue.Concat(ReadSmartShuffleHistory(state)).Distinct().ToArray(),
+                                cancellationToken)
+                            : await library.FindSimilarTrackAsync(finishedTrackId, [], cancellationToken);
                         if (suggestion is not null)
                         {
                             state.SuggestedTrackId = suggestion.Id;
+                            if (state.SmartShuffle)
+                                AddSmartShuffleHistory(state, suggestion.Id);
                             startTrack = true;
                         }
                         else
@@ -326,6 +341,7 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
                     state.Shuffle = !state.Shuffle;
                     state.SmartShuffle = false;
                     state.SmartQueueAdvances = 0;
+                    ResetSmartShuffleHistory(state);
                     break;
                 case "mode-normal":
                 case "mode-shuffle":
@@ -333,6 +349,15 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
                     state.Shuffle = request.Action == "mode-shuffle";
                     state.SmartShuffle = request.Action == "mode-smart";
                     state.SmartQueueAdvances = 0;
+                    ResetSmartShuffleHistory(state);
+                    if (state.SmartShuffle)
+                    {
+                        var currentTrackId = state.SuggestedTrackId
+                            ?? (state.CurrentIndex >= 0 && state.CurrentIndex < queue.Length
+                                ? queue[state.CurrentIndex] : (int?)null);
+                        if (currentTrackId is int currentId)
+                            AddSmartShuffleHistory(state, currentId);
+                    }
                     break;
                 case "repeat": state.Repeat = !state.Repeat; break;
                 case "transfer":
@@ -522,6 +547,25 @@ public sealed class PlaybackCoordinator(TimeProvider timeProvider)
     private static int[] ReadQueue(PlaybackState state) =>
         JsonSerializer.Deserialize<int[]>(state.QueueJson)
             ?? throw new InvalidDataException("The saved playback queue is invalid.");
+
+    private const int SmartShuffleHistoryLimit = 50;
+
+    private static int[] ReadSmartShuffleHistory(PlaybackState state) =>
+        JsonSerializer.Deserialize<int[]>(state.SmartShuffleRecentTrackIdsJson)
+        ?? throw new InvalidDataException("The saved Smart Shuffle history is invalid.");
+
+    private static void ResetSmartShuffleHistory(PlaybackState state) =>
+        state.SmartShuffleRecentTrackIdsJson = "[]";
+
+    private static void AddSmartShuffleHistory(PlaybackState state, int trackId)
+    {
+        var recent = ReadSmartShuffleHistory(state)
+            .Where(id => id != trackId)
+            .Append(trackId)
+            .TakeLast(SmartShuffleHistoryLimit)
+            .ToArray();
+        state.SmartShuffleRecentTrackIdsJson = JsonSerializer.Serialize(recent);
+    }
 }
 
 public sealed class PlaybackConflictException(string message) : Exception(message);

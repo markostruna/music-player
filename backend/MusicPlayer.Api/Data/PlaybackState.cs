@@ -11,6 +11,7 @@ public sealed class PlaybackState
     public bool Shuffle { get; set; }
     public bool SmartShuffle { get; set; }
     public int SmartQueueAdvances { get; set; }
+    public string SmartShuffleRecentTrackIdsJson { get; set; } = "[]";
     public int? SuggestedTrackId { get; set; }
     public bool Repeat { get; set; }
     public long Revision { get; set; }
