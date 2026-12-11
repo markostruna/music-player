@@ -526,12 +526,9 @@ app-playlists-page {
     padding-top: 12px;
   }
 
-  app-search-page .content-scroll.search-page {
-    padding-top: 12px;
-  }
-
   app-music-shell .album-content,
-  app-music-shell .playlist-detail-page {
+  app-music-shell .playlist-detail-page,
+  app-search-page .content-scroll.search-page {
     padding-top: 0;
   }
 
@@ -543,8 +540,7 @@ app-playlists-page {
   app-music-shell .settings-intro,
   app-music-shell .playlists-intro,
   app-music-shell .provider-settings-intro,
-  app-music-shell .admin-title-row,
-  app-search-page .search-page > h1 {
+  app-music-shell .admin-title-row {
     margin-left: 80px;
   }
 
