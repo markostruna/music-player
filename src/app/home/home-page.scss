@@ -194,6 +194,13 @@
     margin-top: 24px;
   }
 }
+
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .home-page {
+    padding-top: 48px;
+  }
+}
+
 .home-playlist-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));

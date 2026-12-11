@@ -205,6 +205,16 @@ export class MusicShell {
     this.menuVisible.update((visible) => !visible);
   }
 
+  closeMobileMenuOnNavigation(event: MouseEvent): void {
+    const target = event.target as Element | null;
+    if (
+      target?.closest('a') &&
+      window.matchMedia('(pointer: coarse) and (max-height: 500px) and (orientation: landscape)').matches
+    ) {
+      this.menuVisible.set(false);
+    }
+  }
+
   async signOut(): Promise<void> {
     try {
       await this.player.disconnect();
