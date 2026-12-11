@@ -55,12 +55,6 @@ app-shell-header.header-hidden {
   transform: translateY(-100%);
 }
 
-app-shell-header.header-hidden ~ .workspace app-side-menu {
-  top: 0;
-  height: 100vh;
-  height: 100dvh;
-}
-
 .menu-toggle {
   display: grid;
   width: 34px;
@@ -356,6 +350,10 @@ app-playlists-page {
     justify-content: stretch;
     gap: 4px;
     margin: 0;
+  }
+
+  app-side-menu .sidebar .bottom-nav {
+    display: none;
   }
 
   app-side-menu .nav-item {

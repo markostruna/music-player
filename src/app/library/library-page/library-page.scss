@@ -47,6 +47,10 @@
   margin-bottom: 31px;
 }
 
+.sidebar .bottom-nav {
+  display: none;
+}
+
 .nav-label,
 .eyebrow {
   color: #858d84;
@@ -454,7 +458,7 @@ kbd {
   padding: 16px 4.1% 20px;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 680px) and (orientation: portrait) {
   app-library-page > .content-scroll {
     padding-top: 56px;
   }
@@ -1081,6 +1085,12 @@ app-library-folders-page {
     gap: 3px;
     margin: 0;
   }
+  .side-nav {
+    display: none;
+  }
+  .sidebar .bottom-nav {
+    display: flex;
+  }
   .admin-side-link {
     min-width: 0;
     flex: 1 1 0;
@@ -1100,9 +1110,6 @@ app-library-folders-page {
     gap: 0;
     padding: 2px 4px;
     font-size: 0;
-  }
-  .nav-item .nav-text {
-    display: none;
   }
   .nav-item svg {
     width: 20px;
@@ -1292,4 +1299,3 @@ app-library-folders-page {
     height: 26px;
   }
 }
-
