@@ -96,6 +96,9 @@
     color: rgb(255 255 255 / 75%);
     font-size: 12px;
   }
+  .now-playing-album {
+    color: rgb(255 255 255 / 65%);
+  }
   .now-playing-text a:hover strong,
   .now-playing-text a:hover small {
     text-decoration: underline;
@@ -258,43 +261,67 @@ body.has-player {
 
   @media (max-width: 680px) and (orientation: portrait) {
     .player-bar {
-      height: 68px;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      gap: 0 8px;
-      padding: 5px 12px;
+      height: 132px;
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr 54px;
+      gap: 0;
+      padding: 8px 12px 10px;
     }
     .player-bar .now-playing-info {
       grid-column: 1;
       grid-row: 1;
+      gap: 12px;
+    }
+    .player-bar .now-playing-art {
+      width: 64px;
+      height: 64px;
+    }
+    .player-bar .now-playing-text {
+      gap: 3px;
+    }
+    .player-bar .now-playing-text strong,
+    .player-bar .now-playing-text small {
+      font-size: 12px;
     }
     .player-bar .player-controls {
       display: contents;
     }
     .player-bar .transport {
-      grid-column: 2;
-      grid-row: 1;
-      height: 32px;
-      gap: 10px;
+      grid-column: 1;
+      grid-row: 2;
+      width: 100%;
+      height: 54px;
+      justify-content: center;
+      gap: clamp(18px, 7vw, 32px);
+    }
+    .player-bar .transport button {
+      width: 38px;
+      height: 40px;
+    }
+    .player-bar .transport button svg {
+      width: 20px;
+      height: 20px;
     }
     .player-bar .transport .play-toggle {
-      width: 30px;
-      height: 30px;
+      width: 46px;
+      height: 46px;
+    }
+    .player-bar .transport .play-toggle svg {
+      width: 20px;
+      height: 20px;
     }
     .player-bar .volume-label {
       display: none;
     }
     .player-bar .player-extra {
-      position: static;
-      grid-column: 3;
-      grid-row: 1;
-      justify-self: end;
+      display: none;
     }
     body.has-player {
       app-music-shell .workspace {
-        padding-bottom: 116px;
+        padding-bottom: 180px;
       }
       .admin-content {
-        padding-bottom: 116px;
+        padding-bottom: 180px;
       }
     }
     app-music-shell ~ app-player-bar .player-bar {

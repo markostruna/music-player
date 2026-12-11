@@ -17,6 +17,9 @@
         <a class="now-playing-artist" routerLink="/now-playing"
           ><small>{{ track.artist }}</small></a
         >
+        <a class="now-playing-album" routerLink="/now-playing"
+          ><small>{{ track.year }} · {{ track.album }}</small></a
+        >
         @if (player.errorMessage()) {
           <small class="player-error" role="alert">{{ player.errorMessage() }}</small>
         }
