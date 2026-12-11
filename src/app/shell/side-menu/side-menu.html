@@ -3,9 +3,10 @@
     <span class="nav-label">MENU</span>
     <a
       class="nav-item"
-      routerLink="/now-playing"
+      routerLink="/home"
       routerLinkActive="selected"
       [routerLinkActiveOptions]="{ exact: true }"
+      aria-label="Home"
     >
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
@@ -15,24 +16,7 @@
           stroke-linejoin="round"
         />
       </svg>
-      Now playing
-    </a>
-    <a
-      class="nav-item"
-      routerLink="/home"
-      routerLinkActive="selected"
-      [routerLinkActiveOptions]="{ exact: true }"
-    >
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6" />
-        <path
-          d="m15.5 8.5-2 5-5 2 2-5 5-2Z"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linejoin="round"
-        />
-      </svg>
-      Discover
+      <span class="nav-text">Home</span>
     </a>
     <a
       class="nav-item"
@@ -40,6 +24,7 @@
       routerLinkActive="selected"
       [routerLinkActiveOptions]="{ exact: false }"
       (click)="activeSectionChange.emit('Your library')"
+      aria-label="Library"
     >
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
@@ -50,13 +35,14 @@
           stroke-linejoin="round"
         />
       </svg>
-      Your library
+      <span class="nav-text">Library</span>
     </a>
     <a
       class="nav-item"
       routerLink="/playlists"
       routerLinkActive="selected"
       [routerLinkActiveOptions]="{ exact: true }"
+      aria-label="Playlists"
     >
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <path
@@ -67,13 +53,14 @@
         />
         <circle cx="17.5" cy="17.5" r="2.5" stroke="currentColor" stroke-width="1.7" />
       </svg>
-      Playlists
+      <span class="nav-text">Playlists</span>
     </a>
     <a
       class="nav-item"
       routerLink="/settings"
       routerLinkActive="selected"
       [routerLinkActiveOptions]="{ exact: true }"
+      aria-label="Settings"
     >
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.6" />
@@ -84,7 +71,7 @@
           stroke-linejoin="round"
         />
       </svg>
-      Settings
+      <span class="nav-text">Settings</span>
     </a>
   </div>
 
