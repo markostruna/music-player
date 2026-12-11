@@ -118,14 +118,14 @@
     gap: clamp(12px, 2vw, 26px);
   }
   .transport button {
-    width: 22px;
-    height: 30px;
+    width: 38px;
+    height: 40px;
     padding: 0;
     font-size: 12px;
   }
   .transport button svg {
-    width: 14px;
-    height: 14px;
+    width: 20px;
+    height: 20px;
     fill: none;
     stroke: currentColor;
     stroke-linecap: round;
@@ -143,8 +143,8 @@
     opacity: 0.35;
   }
   .transport .play-toggle {
-    width: 29px;
-    height: 29px;
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
     background: #ff7900;
     color: #fff;
@@ -154,8 +154,8 @@
     height: 34px;
   }
   .transport .play-toggle svg {
-    width: 14px;
-    height: 14px;
+    width: 20px;
+    height: 20px;
     fill: currentColor;
     stroke: none;
   }
@@ -262,13 +262,13 @@ body.has-player {
   @media (max-width: 680px) and (orientation: portrait) {
     .player-bar {
       height: 132px;
-      grid-template-columns: 1fr;
+      grid-template-columns: 1fr auto auto;
       grid-template-rows: 1fr 54px;
       gap: 0;
       padding: 8px 12px 10px;
     }
     .player-bar .now-playing-info {
-      grid-column: 1;
+      grid-column: 1 / -1;
       grid-row: 1;
       gap: 12px;
     }
@@ -287,31 +287,11 @@ body.has-player {
       display: contents;
     }
     .player-bar .transport {
-      grid-column: 1;
+      grid-column: 1 / -1;
       grid-row: 2;
-      width: 100%;
       height: 54px;
       justify-content: center;
-      gap: clamp(18px, 7vw, 32px);
-    }
-    .player-bar .transport button {
-      width: 38px;
-      height: 40px;
-    }
-    .player-bar .transport button svg {
-      width: 20px;
-      height: 20px;
-    }
-    .player-bar .transport .play-toggle {
-      width: 46px;
-      height: 46px;
-    }
-    .player-bar .transport .play-toggle svg {
-      width: 20px;
-      height: 20px;
-    }
-    .player-bar .volume-label {
-      display: none;
+      gap: 6px;
     }
     .player-bar .player-extra {
       display: none;
@@ -350,14 +330,15 @@ body.has-player {
   }
   .player-bar {
     bottom: 0;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
   .player-bar .now-playing-info {
     grid-column: 1;
   }
   .player-bar .player-controls {
     grid-column: 2;
-    width: min(46vw, 300px);
+    width: auto;
+    justify-self: end;
   }
   .player-bar .transport {
     height: 30px;

@@ -2,6 +2,7 @@
   <footer
     class="player-bar"
     [style.--player-cover]="'url(&quot;' + track.coverUrl + '&quot;)'"
+    (click)="openNowPlaying($event)"
   >
     <div class="now-playing-info">
       <a class="now-playing-art" routerLink="/now-playing" aria-label="Open Playing now"
