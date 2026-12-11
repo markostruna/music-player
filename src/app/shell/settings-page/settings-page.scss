@@ -659,6 +659,8 @@
   }
 
   .playlist-detail-page {
+    max-width: none;
+    margin: 0;
     padding: 0 0 32px;
   }
 
@@ -667,7 +669,8 @@
   }
 
   .playlist-overview {
-    margin-bottom: 30px;
+    max-width: none;
+    margin: 0 0 30px;
     padding: 68px 18px 12px;
     border-radius: 0;
   }
@@ -707,5 +710,25 @@
   .playlist-track-action {
     width: 28px;
     height: 28px;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .playlist-detail-page {
+    max-width: none;
+    margin: 0;
+    padding: 0 0 32px;
+  }
+
+  .playlist-overview {
+    max-width: none;
+    margin: 0 0 30px;
+    border-radius: 0;
+  }
+
+  .playlist-track-section,
+  .playlist-unavailable {
+    margin-right: 18px;
+    margin-left: 18px;
   }
 }

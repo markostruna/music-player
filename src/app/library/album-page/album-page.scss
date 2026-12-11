@@ -668,6 +668,36 @@
   }
 }
 
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  .album-content {
+    padding: 0;
+  }
+
+  .album-page {
+    padding: 0 0 16px;
+  }
+
+  .album-overview {
+    max-width: none;
+    margin: 0 0 30px;
+    border-radius: 0;
+  }
+
+  .artist-toolbar {
+    max-width: none;
+    margin-right: 18px;
+    margin-left: 18px;
+  }
+
+  .album-track-section,
+  .album-related-section,
+  .metadata-description,
+  .album-actions {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+}
+
 .album-artist a,
 .now-playing-artist-name a {
   color: inherit;
