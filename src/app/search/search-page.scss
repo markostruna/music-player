@@ -48,6 +48,12 @@
   height: 40px;
 }
 
+@media (max-width: 680px) {
+  .search-page {
+    padding-top: 56px;
+  }
+}
+
 @media (max-width: 460px) {
   .search-filters label {
     width: 100%;
