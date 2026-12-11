@@ -816,8 +816,8 @@ app-library-folders-page {
 
 .collection-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-  gap: 21px 15px;
+  grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+  gap: 18px 14px;
 }
 
 .album-menu-backdrop {
@@ -1210,10 +1210,6 @@ app-library-folders-page {
     padding: 0 6px;
     font-size: 12px;
   }
-  .collection-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px 12px;
-  }
   .track-head,
   .track-row {
     grid-template-columns: 25px minmax(0, 1fr) 40px 13px;
@@ -1294,8 +1290,3 @@ app-library-folders-page {
   }
 }
 
-@media (min-width: 520px) and (max-width: 680px) and (orientation: landscape) {
-  .collection-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
