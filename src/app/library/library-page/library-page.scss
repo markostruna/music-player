@@ -403,6 +403,10 @@
   color: #a0a69f;
 }
 
+.library-mobile-search {
+  display: none;
+}
+
 kbd {
   flex: 0 0 auto;
   padding: 3px 5px;
@@ -448,6 +452,19 @@ kbd {
   overflow-y: visible;
   min-height: auto;
   padding: 16px 4.1% 20px;
+}
+
+@media (max-width: 680px) {
+  app-library-page > .content-scroll {
+    padding-top: 56px;
+  }
+
+  .library-mobile-search {
+    display: flex;
+    width: 100%;
+    max-width: 300px;
+    margin-bottom: 20px;
+  }
 }
 
 .greeting-row {

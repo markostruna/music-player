@@ -1,4 +1,17 @@
 <div class="content-scroll">
+  <label class="search-box library-mobile-search">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="10.8" cy="10.8" r="6.5" stroke="currentColor" stroke-width="1.7" />
+      <path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+    </svg>
+    <input
+      type="search"
+      placeholder="Search tracks, albums, artists..."
+      aria-label="Search tracks, albums, and artists"
+      [value]="searchQuery()"
+      (input)="setSearchQuery($any($event.target).value)"
+    />
+  </label>
   <section class="track-section">
     <div class="section-heading">
       <div>

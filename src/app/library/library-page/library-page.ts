@@ -32,6 +32,11 @@ export class LibraryPage {
   @ViewChild('collectionPanelContainer')
   private collectionPanelContainer?: ElementRef<HTMLElement>;
 
+  setSearchQuery(query: string): void {
+    this.searchQuery.set(query);
+    this.store.currentPage.set(1);
+  }
+
   selectTab(view: LibraryView): void {
     const currentView = this.collectionView();
     if (view === currentView) return;
