@@ -73,13 +73,19 @@ export class PlaylistDetail implements OnInit {
     }
   }
 
-  play(): void {
-    const tracks = this.playlist()?.tracks ?? [];
+  async play(): Promise<void> {
+    const playlist = this.playlist();
+    if (!playlist) return;
+    const tracks = playlist.isDynamic ? (await this.service.resolve(playlist.id)).tracks : playlist.tracks;
     if (tracks.length) this.player.play(tracks, 0);
   }
 
-  playTrack(track: MusicTrack): void {
-    this.player.play([track], 0);
+  async playTrack(track: MusicTrack): Promise<void> {
+    const playlist = this.playlist();
+    if (!playlist) return;
+    const tracks = playlist.isDynamic ? (await this.service.resolve(playlist.id)).tracks : playlist.tracks;
+    const index = tracks.findIndex((item) => item.id === track.id);
+    if (index >= 0) this.player.play(tracks, index);
   }
 
   enqueue(): void {

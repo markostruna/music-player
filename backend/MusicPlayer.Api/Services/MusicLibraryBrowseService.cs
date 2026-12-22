@@ -300,6 +300,71 @@ public sealed class MusicLibraryBrowseService(MusicDbContext database)
         return result;
     }
 
+    public async Task<IReadOnlyList<TrackResponse>> GetDynamicTracksAsync(
+        int? folderId, string? artist, string? title, string? album, uint? year, string? genre,
+        int count, CancellationToken cancellationToken)
+    {
+        var tracks = AvailableTracks();
+        if (folderId is int selectedFolderId)
+        {
+            var folder = await database.Folders.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == selectedFolderId, cancellationToken);
+            if (folder is null) return [];
+            tracks = folder.RelativePath == ""
+                ? tracks.Where(track => track.SourceRootId == folder.SourceRootId)
+                : tracks.Where(track => track.FolderId == selectedFolderId);
+        }
+        if (!string.IsNullOrWhiteSpace(artist)) tracks = tracks.Where(track => track.Artist.Contains(artist));
+        if (!string.IsNullOrWhiteSpace(title)) tracks = tracks.Where(track => track.Title.Contains(title));
+        if (!string.IsNullOrWhiteSpace(album)) tracks = tracks.Where(track => track.Album.Contains(album));
+        if (year is uint selectedYear) tracks = tracks.Where(track => track.Year == selectedYear);
+        if (!string.IsNullOrWhiteSpace(genre))
+            tracks = tracks.Where(track => track.Genre.Contains(genre) || track.PredictedGenre.Contains(genre));
+        return await ToTrackResponsesAsync(
+            await tracks.OrderBy(_ => EF.Functions.Random()).Take(Math.Clamp(count, 1, 100)).ToListAsync(cancellationToken),
+            cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<DynamicPlaylistTreeResponse>> GetDynamicPlaylistTreeAsync(
+        CancellationToken cancellationToken)
+    {
+        var tracks = await AvailableTracks()
+            .Select(track => new
+            {
+                track.SourceRootId,
+                track.Folder,
+                Artist = track.Artist.Trim(),
+                Album = track.Album.Trim(),
+                track.Year,
+            })
+            .ToListAsync(cancellationToken);
+        var roots = await database.Folders.AsNoTracking()
+            .Where(folder => folder.RelativePath == "" && tracks.Select(track => track.SourceRootId).Contains(folder.SourceRootId))
+            .ToDictionaryAsync(folder => folder.SourceRootId, cancellationToken);
+        return tracks.GroupBy(track => track.SourceRootId)
+            .Where(group => roots.ContainsKey(group.Key))
+            .OrderBy(group => roots[group.Key].Name)
+            .Select(group => new DynamicPlaylistTreeResponse(
+                roots[group.Key].Id,
+                roots[group.Key].Name,
+                group.GroupBy(track => string.IsNullOrWhiteSpace(track.Artist) ? "Unknown artist" : track.Artist)
+                    .OrderBy(artist => artist.Key)
+                    .Select(artist => new DynamicPlaylistArtistResponse(
+                        artist.Key,
+                        artist.GroupBy(track => string.IsNullOrWhiteSpace(track.Album) ? "Unknown album" : track.Album,
+                                StringComparer.OrdinalIgnoreCase)
+                            .OrderBy(album => album.Select(track => (uint?)track.Year)
+                                .FirstOrDefault(year => year > 0) is null)
+                            .ThenBy(album => album.Select(track => (uint?)track.Year)
+                                .FirstOrDefault(year => year > 0))
+                            .ThenBy(album => album.Key)
+                            .Select(album => new DynamicPlaylistAlbumResponse(
+                                album.Key, album.Select(track => (uint?)track.Year).FirstOrDefault(year => year > 0)))
+                            .ToArray()))
+                    .ToArray()))
+            .ToArray();
+    }
+
     public async Task<IReadOnlyList<TrackResponse>> GetTracksAsync(
         string? query,
         CancellationToken cancellationToken,

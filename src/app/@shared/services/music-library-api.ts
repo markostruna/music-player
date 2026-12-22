@@ -88,6 +88,12 @@ export interface MusicFolder {
   relativePath: string;
 }
 
+export interface DynamicPlaylistTree {
+  folderId: number;
+  name: string;
+  artists: { name: string; albums: { name: string; year: number | null }[] }[];
+}
+
 export interface MusicFolderBrowseEntry {
   sourceRootId: number;
   name: string;
@@ -405,6 +411,12 @@ export class MusicLibraryApi {
         withCredentials: true,
       }),
     );
+  }
+
+  getDynamicPlaylistTree(): Promise<DynamicPlaylistTree[]> {
+    return firstValueFrom(this.http.get<DynamicPlaylistTree[]>(
+      `${MUSIC_API_BASE}/playlists/tree`, { withCredentials: true },
+    ));
   }
 
   listLibraryFolderRoots(): Promise<MusicFolderBrowseEntry[]> {

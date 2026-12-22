@@ -22,12 +22,22 @@ public static class PlaylistEndpoints
             if (!AuthEndpoints.TryGetUserId(principal, out var userId)) return Results.Unauthorized();
             return Results.Ok(await playlists.ListAsync(userId, ct));
         }).WithName("ListPlaylists").WithSummary("Lists the current user's playlists.");
+        group.MapGet("/tree", async (MusicLibraryBrowseService library, CancellationToken ct) =>
+            Results.Ok(await library.GetDynamicPlaylistTreeAsync(ct)))
+            .WithName("GetDynamicPlaylistTree").WithSummary("Lists library folders, artists, and albums.");
         group.MapGet("/{id:int}", async (int id, ClaimsPrincipal principal, IPlaylistService playlists, CancellationToken ct) =>
         {
             if (!AuthEndpoints.TryGetUserId(principal, out var userId)) return Results.Unauthorized();
             var playlist = await playlists.GetAsync(userId, id, ct);
             return playlist is null ? Results.NotFound() : Results.Ok(playlist);
         }).WithName("GetPlaylist").WithSummary("Gets a personal playlist.");
+        group.MapPost("/{id:int}/resolve", async (int id, ClaimsPrincipal principal, IPlaylistService playlists, CancellationToken ct) =>
+        {
+            if (!AuthEndpoints.TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+            var playlist = await playlists.ResolveDynamicAsync(userId, id, ct);
+            return playlist is null ? Results.NotFound() : Results.Ok(playlist);
+        }).AddEndpointFilter<CsrfEndpointFilter>().WithName("ResolveDynamicPlaylist")
+            .WithSummary("Selects a fresh batch for a dynamic playlist.");
         group.MapPost("/", async (UpdatePlaylistRequest request, ClaimsPrincipal principal, IPlaylistService playlists, CancellationToken ct) =>
         {
             if (!AuthEndpoints.TryGetUserId(principal, out var userId)) return Results.Unauthorized();

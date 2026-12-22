@@ -77,4 +77,26 @@ public sealed class PlaylistServiceTests
         Assert.Equal(10, albums.Select(item => item.Album).Distinct().Count());
         Assert.All(albums.GroupBy(item => item.Album), group => Assert.Equal(10, group.Count()));
     }
+
+    [Fact]
+    public async Task EmptyFolderScopedDynamicPlaylistCanBeCreated()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var database = new MusicDbContext(new DbContextOptionsBuilder<MusicDbContext>().UseSqlite(connection).Options);
+        await database.Database.EnsureCreatedAsync();
+        database.Users.Add(new MusicUser { Id = 1, Email = "one", NormalizedEmail = "ONE", PasswordHash = "x" });
+        database.SourceRoots.Add(new MusicSourceRoot { Id = 1, Name = "Metal", Path = "metal" });
+        database.Folders.Add(new MusicFolder { Id = 1, SourceRootId = 1, Name = "Metal", RelativePath = "" });
+        await database.SaveChangesAsync();
+
+        var service = new PlaylistService(database, new MusicLibraryBrowseService(database));
+        var playlist = await service.CreateAsync(1, new UpdatePlaylistRequest
+        {
+            Name = "Metal", TrackIds = [], IsDynamic = true, FolderId = 1,
+        }, default);
+
+        Assert.True(playlist.IsDynamic);
+        Assert.Empty(playlist.Tracks);
+    }
 }

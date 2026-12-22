@@ -11,6 +11,14 @@ export interface Playlist {
   tracks: MusicTrack[];
   unavailableTrackCount: number;
   backgroundId: number;
+  isDynamic: boolean;
+  isRadio: boolean;
+  folderId: number | null;
+  artist: string;
+  title: string;
+  album: string;
+  year: number | null;
+  genre: string;
 }
 
 interface PlaylistResponse {
@@ -19,6 +27,14 @@ interface PlaylistResponse {
   tracks: MusicTrackResponse[];
   unavailableTrackCount: number;
   backgroundId: number;
+  isDynamic: boolean;
+  isRadio: boolean;
+  folderId: number | null;
+  artist: string;
+  title: string;
+  album: string;
+  year: number | null;
+  genre: string;
 }
 
 const BACKGROUND_NAMES = [
@@ -75,10 +91,14 @@ export class PlaylistService {
     )));
   }
 
-  async create(name: string): Promise<Playlist> {
+  async create(name: string, options: Partial<Playlist> = {}): Promise<Playlist> {
     const token = await this.auth.getCsrfToken();
     const response = await firstValueFrom(this.http.post<PlaylistResponse>(
-      `${MUSIC_API_BASE}/playlists`, { name, trackIds: [] },
+      `${MUSIC_API_BASE}/playlists`, {
+        name, trackIds: [], isDynamic: options.isDynamic ?? false, isRadio: options.isRadio ?? false,
+        folderId: options.folderId ?? null, artist: options.artist ?? '', title: options.title ?? '',
+        album: options.album ?? '', year: options.year ?? null, genre: options.genre ?? '',
+      },
       { headers: { 'X-CSRF-TOKEN': token }, withCredentials: true },
     ));
     const playlist = this.map(response);
@@ -86,11 +106,27 @@ export class PlaylistService {
     return playlist;
   }
 
+  async resolve(id: number): Promise<{ tracks: MusicTrack[]; isRadio: boolean }> {
+    const token = await this.auth.getCsrfToken();
+    const response = await firstValueFrom(this.http.post<{ tracks: MusicTrackResponse[]; isRadio: boolean }>(
+      `${MUSIC_API_BASE}/playlists/${id}/resolve`, {},
+      { headers: { 'X-CSRF-TOKEN': token }, withCredentials: true },
+    ));
+    const tracks = this.library.mapTracks(response.tracks);
+    this.playlists.update((items) => items.map((item) => item.id === id ? { ...item, tracks } : item));
+    return { tracks, isRadio: response.isRadio };
+  }
+
   async update(playlist: Playlist): Promise<Playlist> {
     const token = await this.auth.getCsrfToken();
     const response = await firstValueFrom(this.http.put<PlaylistResponse>(
       `${MUSIC_API_BASE}/playlists/${playlist.id}`,
-      { name: playlist.name, trackIds: playlist.tracks.map((track) => track.id), backgroundId: playlist.backgroundId },
+      {
+        name: playlist.name, trackIds: playlist.tracks.map((track) => track.id), backgroundId: playlist.backgroundId,
+        isDynamic: playlist.isDynamic, isRadio: playlist.isRadio, folderId: playlist.folderId,
+        artist: playlist.artist, title: playlist.title, album: playlist.album,
+        year: playlist.year, genre: playlist.genre,
+      },
       { headers: { 'X-CSRF-TOKEN': token }, withCredentials: true },
     ));
     const updated = this.map(response);

@@ -6,10 +6,61 @@
   </header>
   @if (error()) { <p class="settings-error" role="alert">{{ error() }}</p> }
   <form (ngSubmit)="create()" class="playlist-create">
-    <label for="playlist-name">New playlist</label>
-    <input id="playlist-name" name="name" [(ngModel)]="name" maxlength="200" required />
+    <div class="playlist-create-fields">
+      <label for="playlist-name">Playlist name
+        <input id="playlist-name" name="name" [(ngModel)]="name" maxlength="200" required />
+      </label>
+      <label class="playlist-check"><input type="checkbox" name="dynamic" [(ngModel)]="isDynamic" /> Dynamic playlist</label>
+    @if (isDynamic) {
+      <label>Folder
+        <button type="button" class="folder-picker-button" (click)="openFolderDialog()">
+          <span>{{ selectedFolderName() }}</span><span aria-hidden="true">›</span>
+        </button>
+      </label>
+      <label>Artist <input name="artist" [(ngModel)]="artist" maxlength="1024" /></label>
+      <label>Title contains <input name="title" [(ngModel)]="title" maxlength="1024" /></label>
+      <label>Album <input name="album" [(ngModel)]="album" maxlength="1024" /></label>
+      <label>Year <input name="year" type="number" [(ngModel)]="year" min="1" max="9999" /></label>
+      <label>Genre <input name="genre" [(ngModel)]="genre" maxlength="256" /></label>
+      <label class="playlist-check"><input type="checkbox" name="radio" [(ngModel)]="isRadio" /> Radio mode</label>
+    }
+    </div>
     <button class="settings-action" type="submit" [disabled]="busy() || !name.trim()">Create</button>
   </form>
+  @if (folderDialogOpen()) {
+    <div class="folder-dialog-backdrop" (click)="closeFolderDialog()">
+      <section class="folder-dialog" role="dialog" aria-modal="true" aria-labelledby="folder-dialog-title" (click)="$event.stopPropagation()">
+        <h2 id="folder-dialog-title">Select music folder</h2>
+        <button type="button" class="folder-tree-row folder-tree-all" (click)="selectTreeNode(null)">This music library</button>
+        <div class="folder-tree">
+          @for (node of folderTree(); track node.name) {
+            <ng-container *ngTemplateOutlet="folderNode; context: { $implicit: node, level: 0 }"></ng-container>
+          }
+        </div>
+        <div class="folder-dialog-actions"><button type="button" class="playlist-secondary-action" (click)="closeFolderDialog()">Cancel</button></div>
+      </section>
+    </div>
+  }
+  <ng-template #folderNode let-node let-level="level">
+    <div class="folder-tree-row" [style.padding-left.px]="12 + level * 20">
+      @if (node.kind !== 'album') {
+        <button type="button" class="folder-tree-toggle" [attr.aria-label]="'Toggle ' + node.name" (click)="toggleTreeNode(node, $event)">
+          <span [class.folder-tree-icon-open]="node.expanded" aria-hidden="true">▸</span>
+        </button>
+      } @else {
+        <span class="folder-tree-toggle folder-tree-toggle-empty" aria-hidden="true"></span>
+      }
+      <button type="button" class="folder-tree-name" (click)="selectTreeNode(node)">
+        @if (node.kind === 'album' && node.year) { {{ node.year }} - }
+        {{ node.name }}
+      </button>
+    </div>
+    @if (node.expanded) {
+      @for (child of node.children; track child.name) {
+        <ng-container *ngTemplateOutlet="folderNode; context: { $implicit: child, level: level + 1 }"></ng-container>
+      }
+    }
+  </ng-template>
   <div class="playlist-cards">
     @for (playlist of builtIns; track playlist.id) {
       <a class="playlist-card" [routerLink]="['/playlists', playlist.id]">

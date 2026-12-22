@@ -38,7 +38,8 @@ public sealed class DatabaseMigrationTests
             DROP TABLE "Playlists";
             ALTER TABLE "PlaybackStates" DROP COLUMN "RadioMode";
             DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" IN
-              ('20261122142127_AddPlaylists', '20261122142204_AddRadioMode', '20261122160000_AddPlaylistBackground');
+              ('20261122142127_AddPlaylists', '20261122142204_AddRadioMode',
+               '20261122160000_AddPlaylistBackground', '20261222210000_AddDynamicPlaylistFields');
             """);
         await database.Database.MigrateAsync();
         Assert.Empty(await database.Playlists.ToListAsync());
