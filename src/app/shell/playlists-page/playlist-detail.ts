@@ -75,15 +75,27 @@ export class PlaylistDetail implements OnInit {
 
   async play(): Promise<void> {
     const playlist = this.playlist();
-    if (!playlist) return;
-    const tracks = playlist.isDynamic ? (await this.service.resolve(playlist.id)).tracks : playlist.tracks;
-    if (tracks.length) this.player.play(tracks, 0);
+    if (!playlist || this.busy()) return;
+    if (!playlist.isDynamic) {
+      if (playlist.tracks.length) this.player.play(playlist.tracks, 0);
+      return;
+    }
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const { tracks } = await this.service.resolve(playlist.id);
+      this.playlist.set({ ...playlist, tracks, unavailableTrackCount: 0 });
+      if (tracks.length) this.player.play(tracks, 0);
+      else this.error.set('No songs match this playlist.');
+    } catch {
+      this.error.set('Playlist could not be played.');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
-  async playTrack(track: MusicTrack): Promise<void> {
-    const playlist = this.playlist();
-    if (!playlist) return;
-    const tracks = playlist.isDynamic ? (await this.service.resolve(playlist.id)).tracks : playlist.tracks;
+  playTrack(track: MusicTrack): void {
+    const tracks = this.playlist()?.tracks ?? [];
     const index = tracks.findIndex((item) => item.id === track.id);
     if (index >= 0) this.player.play(tracks, index);
   }

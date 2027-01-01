@@ -210,12 +210,15 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             int currentIndex = player.getCurrentMediaItemIndex();
             double positionSeconds = player.getCurrentPosition() / 1000.0;
             boolean wasPlaying = player.isPlaying();
+            int stateVersion = playStateVersion.get();
             io.execute(() -> {
                 try {
+                    // The server answers with the queue only once, so use it now to load the next covers.
                     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                        sendEndedCommand();
+                        applyPlaybackSnapshot(sendEndedCommand(), stateVersion);
                     } else {
-                        sendPlayCommand(trackIds, currentIndex, positionSeconds, wasPlaying);
+                        refreshQueueArtwork(
+                                sendPlayCommand(trackIds, currentIndex, positionSeconds, wasPlaying));
                     }
                 } catch (Exception exception) {
                     logApiFailure("Could not synchronize Android Auto track selection", exception);
@@ -670,7 +673,14 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             JSONObject playlist = requestJson(
                     "/api/playlists/" + URLEncoder.encode(parentId.substring(PLAYLIST_PREFIX.length()), "UTF-8"),
                     null, null);
-            return trackItems(playlist.optJSONArray("tracks"));
+            JSONArray tracks = playlist.optJSONArray("tracks");
+            // Dynamic playlists stay empty until first used; opening one in the car fills it.
+            if (playlist.optBoolean("isDynamic") && (tracks == null || tracks.length() == 0)) {
+                tracks = requestJson(
+                        "/api/playlists/" + playlist.getInt("id") + "/resolve",
+                        new JSONObject(), csrfToken()).optJSONArray("tracks");
+            }
+            return trackItems(tracks);
         }
         return null;
     }
@@ -695,7 +705,9 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             int count = tracks == null ? 0 : tracks.length();
             MediaMetadata.Builder metadata = new MediaMetadata.Builder()
                     .setTitle(playlist.optString("name", "Playlist"))
-                    .setSubtitle(count + (count == 1 ? " track" : " tracks"))
+                    .setSubtitle(count == 0 && playlist.optBoolean("isDynamic")
+                            ? "Dynamic playlist"
+                            : count + (count == 1 ? " track" : " tracks"))
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST);
@@ -1154,9 +1166,17 @@ public final class AfterhoursMediaService extends MediaLibraryService {
             applyingSnapshot = true;
             suppressTransitionUntil = System.currentTimeMillis() + 1500;
             try {
+                // The native player may already have advanced to this track on its own.
+                boolean alreadyLoaded = player.getPlaybackState() != Player.STATE_IDLE
+                        && player.getPlaybackState() != Player.STATE_ENDED
+                        && player.getCurrentMediaItemIndex() == appliedIndex
+                        && playerHolds(appliedIds);
+                if (alreadyLoaded) updateArtwork(appliedItems);
                 if (queueChanged) {
-                    player.setMediaItems(appliedItems, appliedIndex, (long) (positionSeconds * 1000));
-                    player.prepare();
+                    if (!alreadyLoaded) {
+                        player.setMediaItems(appliedItems, appliedIndex, (long) (positionSeconds * 1000));
+                        player.prepare();
+                    }
                     appliedQueue = appliedIds;
                     appliedCurrentIndex = appliedIndex;
                 } else if (positionChanged
@@ -1178,6 +1198,54 @@ public final class AfterhoursMediaService extends MediaLibraryService {
 
     private volatile long appliedPositionRevision = -1;
 
+    // Loads covers around the selected track without changing what is playing.
+    private void refreshQueueArtwork(@Nullable JSONObject response) throws Exception {
+        JSONArray queueJson = response == null ? null : response.optJSONArray("queue");
+        if (queueJson == null) return;
+        int currentIndex = response.optInt("currentIndex", 0);
+        prefetchQueueArtwork(queueJson, currentIndex, null);
+        List<MediaItem> items = new ArrayList<>(queueJson.length());
+        List<Integer> ids = new ArrayList<>(queueJson.length());
+        for (int index = 0; index < queueJson.length(); index++) {
+            JSONObject track = queueJson.getJSONObject(index);
+            items.add(toMediaItem(track));
+            ids.add(track.getInt("id"));
+        }
+        long snapshotPositionRevision = positionRevision;
+        mainHandler.post(() -> {
+            if (player == null || !playerHolds(ids)) return;
+            appliedQueue = ids;
+            appliedCurrentIndex = currentIndex;
+            appliedPositionRevision = snapshotPositionRevision;
+            applyingSnapshot = true;
+            try {
+                updateArtwork(items);
+            } finally {
+                applyingSnapshot = false;
+            }
+        });
+    }
+
+    private boolean playerHolds(List<Integer> trackIds) {
+        if (player.getMediaItemCount() != trackIds.size()) return false;
+        for (int index = 0; index < trackIds.size(); index++) {
+            if (!player.getMediaItemAt(index).mediaId.equals(String.valueOf(trackIds.get(index)))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Replacing an item with the same stream only updates its metadata; playback continues.
+    private void updateArtwork(List<MediaItem> items) {
+        for (int index = 0; index < items.size(); index++) {
+            if (player.getMediaItemAt(index).mediaMetadata.artworkData == null
+                    && items.get(index).mediaMetadata.artworkData != null) {
+                player.replaceMediaItem(index, items.get(index));
+            }
+        }
+    }
+
     // Posts a playback command and retries once after refreshing a stale revision.
     private JSONObject postCommand(JSONObject command) throws Exception {
         for (int attempt = 0; ; attempt++) {
@@ -1193,10 +1261,11 @@ public final class AfterhoursMediaService extends MediaLibraryService {
         }
     }
 
-    private void sendPlayCommand(List<Integer> selectedTrackIds, int currentIndex, double positionSeconds, boolean wasPlaying)
+    @Nullable
+    private JSONObject sendPlayCommand(List<Integer> selectedTrackIds, int currentIndex, double positionSeconds, boolean wasPlaying)
             throws Exception {
         if (selectedTrackIds.isEmpty() || currentIndex < 0 || currentIndex >= selectedTrackIds.size()) {
-            return;
+            return null;
         }
         JSONArray trackIds = new JSONArray();
         for (int trackId : selectedTrackIds) {
@@ -1209,16 +1278,20 @@ public final class AfterhoursMediaService extends MediaLibraryService {
                 .put("index", currentIndex)
                 .put("positionSeconds", positionSeconds)
                 .put("wasPlaying", wasPlaying);
-        acceptCommandResponse(postCommand(command));
+        JSONObject response = postCommand(command);
+        acceptCommandResponse(response);
+        return response;
     }
 
-    private void sendEndedCommand() throws Exception {
+    private JSONObject sendEndedCommand() throws Exception {
         endedPending = false;
         JSONObject command = new JSONObject()
                 .put("sessionId", sessionId)
                 .put("action", "ended")
                 .put("expectedPlayId", playId);
-        acceptCommandResponse(postCommand(command));
+        JSONObject response = postCommand(command);
+        acceptCommandResponse(response);
+        return response;
     }
 
     // Advances the server queue when the native player runs out of items, e.g. in radio mode.

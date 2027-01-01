@@ -99,4 +99,29 @@ public sealed class PlaylistServiceTests
         Assert.True(playlist.IsDynamic);
         Assert.Empty(playlist.Tracks);
     }
+
+    [Fact]
+    public async Task DynamicPlaylistIsFilledOnlyWhenResolved()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var database = new MusicDbContext(new DbContextOptionsBuilder<MusicDbContext>().UseSqlite(connection).Options);
+        await database.Database.EnsureCreatedAsync();
+        database.Users.Add(new MusicUser { Id = 1, Email = "one", NormalizedEmail = "ONE", PasswordHash = "x" });
+        database.SourceRoots.Add(new MusicSourceRoot { Id = 1, Name = "Music", Path = "music" });
+        database.Folders.Add(new MusicFolder { Id = 1, SourceRootId = 1, Name = "Music", RelativePath = "" });
+        database.Tracks.Add(new MusicTrack { Id = 1, SourceRootId = 1, FolderId = 1, RelativePath = "1.mp3", Title = "One" });
+        await database.SaveChangesAsync();
+        var service = new PlaylistService(database, new MusicLibraryBrowseService(database));
+        var request = new UpdatePlaylistRequest { Name = "Mix", TrackIds = [], IsDynamic = true };
+
+        var created = await service.CreateAsync(1, request, default);
+        var renamed = await service.UpdateAsync(1, created.Id, request with { Name = "Renamed" }, default);
+        Assert.Empty(created.Tracks);
+        Assert.Empty(renamed!.Tracks);
+
+        await service.ResolveDynamicAsync(1, created.Id, default);
+        await service.ResolveDynamicAsync(1, created.Id, default);
+        Assert.Equal([1], (await service.GetAsync(1, created.Id, default))!.Tracks.Select(track => track.Id));
+    }
 }

@@ -46,7 +46,11 @@
           <span class="playlist-kind">PLAYLIST</span>
           <h1>{{ item.name }}</h1>
           <p class="playlist-facts">
-            {{ item.tracks.length }} {{ item.tracks.length === 1 ? 'track' : 'tracks' }}
+            @if (item.isDynamic && !item.tracks.length) {
+              Dynamic playlist
+            } @else {
+              {{ item.tracks.length }} {{ item.tracks.length === 1 ? 'track' : 'tracks' }}
+            }
           </p>
         </div>
       </div>
@@ -55,7 +59,7 @@
           class="playlist-toolbar-play"
           type="button"
           aria-label="Play playlist"
-          [disabled]="busy() || !item.tracks.length"
+          [disabled]="busy() || (!item.isDynamic && !item.tracks.length)"
           (click)="play()"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
@@ -87,7 +91,7 @@
         <button
           type="button"
           role="menuitem"
-          [disabled]="busy() || !item.tracks.length"
+          [disabled]="busy() || (!item.isDynamic && !item.tracks.length)"
           (click)="play(); closeMenu()"
         >
           Play
@@ -197,7 +201,9 @@
             </button>
           </li>
         } @empty {
-          <li class="playlist-empty">Add tracks from your library.</li>
+          <li class="playlist-empty">
+            {{ item.isDynamic ? 'Press Play to fill this playlist.' : 'Add tracks from your library.' }}
+          </li>
         }
       </ol>
     </section>

@@ -43,10 +43,6 @@ public sealed class PlaylistService(MusicDbContext database, MusicLibraryBrowseS
             Artist = request.Artist?.Trim() ?? "", Title = request.Title?.Trim() ?? "",
             Album = request.Album?.Trim() ?? "", Year = request.Year, Genre = request.Genre?.Trim() ?? "",
         };
-        if (playlist.IsDynamic)
-            request = request with { TrackIds = (await library.GetDynamicTracksAsync(
-                playlist.FolderId, playlist.Artist, playlist.Title, playlist.Album, playlist.Year, playlist.Genre,
-                100, cancellationToken)).Select(track => track.Id).ToArray() };
         playlist.Tracks = request.TrackIds.Select((id, index) => new MusicPlaylistTrack { TrackId = id, Position = index }).ToList();
         database.Playlists.Add(playlist);
         await database.SaveChangesAsync(cancellationToken);
@@ -90,10 +86,6 @@ public sealed class PlaylistService(MusicDbContext database, MusicLibraryBrowseS
         playlist.Album = request.Album?.Trim() ?? "";
         playlist.Year = request.Year;
         playlist.Genre = request.Genre?.Trim() ?? "";
-        if (playlist.IsDynamic)
-            ids = (await library.GetDynamicTracksAsync(
-                playlist.FolderId, playlist.Artist, playlist.Title, playlist.Album, playlist.Year, playlist.Genre,
-                100, cancellationToken)).Select(track => track.Id).ToList();
         database.PlaylistTracks.RemoveRange(playlist.Tracks);
         playlist.Tracks = ids.Select((trackId, index) => new MusicPlaylistTrack { TrackId = trackId, Position = index }).ToList();
         await database.SaveChangesAsync(cancellationToken);

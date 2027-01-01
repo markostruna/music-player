@@ -6,13 +6,13 @@ import { PlaylistDetail } from './playlist-detail';
 
 describe('PlaylistDetail actions', () => {
   it('opens the background dialog and saves the selected background', async () => {
-    const playlist: Playlist = {
+    const playlist = {
       id: 1,
       name: 'Mix',
       tracks: [],
       unavailableTrackCount: 0,
       backgroundId: 1,
-    };
+    } as unknown as Playlist;
     const update = vi.fn(async (value: Playlist) => value);
     TestBed.configureTestingModule({
       imports: [PlaylistDetail],
@@ -59,13 +59,13 @@ describe('PlaylistDetail actions', () => {
   });
 
   it('opens a rename dialog and saves the new name', async () => {
-    const playlist: Playlist = {
+    const playlist = {
       id: 1,
       name: 'Mix',
       tracks: [],
       unavailableTrackCount: 0,
       backgroundId: 1,
-    };
+    } as unknown as Playlist;
     const update = vi.fn(async (value: Playlist) => value);
     TestBed.configureTestingModule({
       imports: [PlaylistDetail],
@@ -103,6 +103,44 @@ describe('PlaylistDetail actions', () => {
     fixture.detectChanges();
     expect(update).toHaveBeenCalledWith({ ...playlist, name: 'Road trip' });
     expect(fixture.nativeElement.querySelector('.playlist-dialog')).toBeNull();
+  });
+
+  it('fills and lists an empty dynamic playlist when Play is pressed', async () => {
+    const playlist = {
+      id: 1,
+      name: 'Mix',
+      tracks: [],
+      unavailableTrackCount: 0,
+      backgroundId: 1,
+      isDynamic: true,
+    };
+    const tracks = [{ id: 7, title: 'Seven', artist: 'Artist', durationSeconds: 60 }];
+    const play = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [PlaylistDetail],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '1' }) } },
+        },
+        {
+          provide: PlaylistService,
+          useValue: { get: async () => playlist, resolve: async () => ({ tracks }) },
+        },
+        { provide: PlayerService, useValue: { play, currentTrack: () => null, isPlaying: () => false } },
+      ],
+    });
+    const fixture = TestBed.createComponent(PlaylistDetail);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.playlist-track-row')).toBeNull();
+    fixture.nativeElement.querySelector('.playlist-toolbar-play').click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(play).toHaveBeenCalledWith(tracks, 0);
+    expect(fixture.nativeElement.querySelectorAll('.playlist-track-row').length).toBe(1);
   });
 
   it('shows fixed artwork without a background picker for built-in playlists', () => {
