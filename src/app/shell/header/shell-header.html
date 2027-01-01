@@ -21,22 +21,13 @@
       <span class="brand-mark" aria-hidden="true">a.</span>
       <span>afterhours</span>
     </a>
-    @if (isLibraryPage()) {
-      <label class="search-box">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="10.8" cy="10.8" r="6.5" stroke="currentColor" stroke-width="1.7" />
-          <path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-        </svg>
-        <input
-          type="search"
-          placeholder="Search tracks, albums, artists..."
-          aria-label="Search tracks, albums, and artists"
-          [value]="searchQuery()"
-          (input)="searchQueryChange.emit($any($event.target).value)"
-        />
-        <kbd>⌘ K</kbd>
-      </label>
-    }
+    <a class="search-link" routerLink="/search" aria-label="Search">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="10.8" cy="10.8" r="6.5" stroke="currentColor" stroke-width="1.7" />
+        <path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </svg>
+      <span>Search</span>
+    </a>
     <div class="account-menu-container" (click)="$event.stopPropagation()">
       <button
         type="button"

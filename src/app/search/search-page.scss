@@ -11,7 +11,8 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  max-width: 1100px;
+  width: 100%;
+  box-sizing: border-box;
   margin: 0 auto 34px;
   padding: 26px clamp(18px, 3vw, 36px) 28px;
   border-radius: 8px;
@@ -63,6 +64,14 @@
   max-width: 100%;
 }
 
+.search-results-section {
+  margin-bottom: 32px;
+}
+
+.search-results-section h2 {
+  margin: 0 0 16px;
+}
+
 .search-filters input,
 .search-filters select {
   box-sizing: border-box;
@@ -88,6 +97,13 @@
 
 .search-filters button {
   height: 40px;
+}
+
+.search-pagination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
 }
 
 @media (max-width: 680px) {
@@ -132,9 +148,4 @@
   }
 }
 
-.search-pagination {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 20px;
-}
+

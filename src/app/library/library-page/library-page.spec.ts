@@ -4,7 +4,7 @@ import { LibraryStore } from '@shared/services/library-store';
 import { LibraryPage } from './library-page';
 
 describe('LibraryPage', () => {
-  it('updates the shared library search and resets pagination from the mobile filter', () => {
+  it('does not render a duplicate search filter', () => {
     const searchQuery = signal('previous');
     const currentPage = signal(3);
     TestBed.configureTestingModule({
@@ -19,11 +19,7 @@ describe('LibraryPage', () => {
 
     const fixture = TestBed.createComponent(LibraryPage);
     fixture.detectChanges();
-    const input = fixture.nativeElement.querySelector('.library-mobile-search input') as HTMLInputElement;
-    expect(input.value).toBe('previous');
-    input.value = 'Aurora';
-    input.dispatchEvent(new Event('input'));
-    expect(searchQuery()).toBe('Aurora');
-    expect(currentPage()).toBe(1);
+    expect(fixture.nativeElement.querySelector('.library-mobile-search')).toBeNull();
+    expect(searchQuery()).toBe('previous');
   });
 });

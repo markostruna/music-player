@@ -55,6 +55,27 @@ app-shell-header.header-hidden {
   transform: translateY(-100%);
 }
 
+.search-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.search-link:hover {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
+.search-link svg {
+  width: 18px;
+  height: 18px;
+}
+
 .menu-toggle {
   display: grid;
   width: 34px;
@@ -297,6 +318,10 @@ app-playlists-page {
   }
 
   app-music-shell .menu-toggle {
+    display: none;
+  }
+
+  app-music-shell app-shell-header .search-link span {
     display: none;
   }
 

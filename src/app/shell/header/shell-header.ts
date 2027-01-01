@@ -10,11 +10,8 @@ import { SignedInUser } from '@shared/services/auth-state';
 export class ShellHeader {
   readonly accountMenuOpen = signal(false);
   readonly menuVisible = input.required<boolean>();
-  readonly isLibraryPage = input.required<boolean>();
-  readonly searchQuery = input.required<string>();
   readonly user = input.required<SignedInUser | null>();
   readonly menuToggle = output<void>();
-  readonly searchQueryChange = output<string>();
   readonly signOutRequested = output<void>();
 
   toggleAccountMenu(): void {

@@ -1,11 +1,8 @@
 <app-shell-header
   [class.header-hidden]="!headerVisible()"
   [menuVisible]="menuVisible()"
-  [isLibraryPage]="isLibraryPage()"
-  [searchQuery]="searchQuery()"
   [user]="user()"
   (menuToggle)="toggleMenu()"
-  (searchQueryChange)="setSearchQuery($event)"
   (signOutRequested)="signOut()"
 />
 

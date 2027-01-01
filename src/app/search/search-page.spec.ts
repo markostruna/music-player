@@ -1,122 +1,135 @@
+import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
 import { MusicLibraryApi } from '@shared/services/music-library-api';
-import { PlayerService } from '@shared/services/player.service';
-import { PlaylistService } from '@shared/services/playlist.service';
 import { SearchPage } from './search-page';
 
 describe('SearchPage', () => {
-  it('uses library track tiles to play and add search results to playlists', async () => {
-    const params = new BehaviorSubject(convertToParamMap({ genre: 'rOcK', status: 'unplayed' }));
-    const track = { id: 1, title: 'Song', artist: 'Artist', album: 'Album', coverUrl: '' };
-    const browse = vi.fn().mockResolvedValue({ items: [track], totalCount: 1, page: 1, pageSize: 50 });
-    const play = vi.fn();
-    const playlist = { id: 5, name: 'Favorites', tracks: [], unavailableTrackCount: 0, backgroundId: 1 };
-    const load = vi.fn().mockResolvedValue(undefined);
-    const get = vi.fn().mockResolvedValue(playlist);
-    const update = vi.fn().mockResolvedValue(undefined);
-    const genres = [
-      { name: 'Rock', fromTags: true, fromAnalysis: true },
-      { name: 'Jazz', fromTags: true, fromAnalysis: false },
-      { name: 'Pop', fromTags: false, fromAnalysis: true },
-    ];
+  function configure(params: Record<string, string> = {}) {
+    const queryParams = new BehaviorSubject(convertToParamMap(params));
+    const api = {
+      browseListeningTracks: vi.fn().mockResolvedValue({ items: [], totalCount: 0, page: 1 }),
+      listAlbumPage: vi.fn().mockResolvedValue({ items: [], totalCount: 0, page: 1 }),
+      listArtistPage: vi.fn().mockResolvedValue({ items: [], totalCount: 0, page: 1 }),
+      listGenreSources: vi.fn().mockResolvedValue([
+        { name: 'Rock', fromTags: true, fromAnalysis: true },
+      ]),
+    };
     TestBed.configureTestingModule({
       imports: [SearchPage],
       providers: [
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { queryParamMap: params } },
-        { provide: MusicLibraryApi, useValue: { browseListeningTracks: browse, listGenreSources: vi.fn().mockResolvedValue(genres) } },
-        { provide: PlayerService, useValue: { play, currentTrack: signal(track), isPlaying: signal(true) } },
-        { provide: PlaylistService, useValue: { playlists: signal([playlist]), load, get, update } },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams } },
+        { provide: MusicLibraryApi, useValue: api },
       ],
+    }).overrideComponent(SearchPage, {
+      set: { imports: [FormsModule], schemas: [NO_ERRORS_SCHEMA] },
+    });
+    return { api, queryParams };
+  }
+
+  it('restores legacy listening and genre links as filtered track results', async () => {
+    const { api } = configure({ query: 'song', genre: 'rOcK', status: 'progress' });
+    const fixture = TestBed.createComponent(SearchPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-track-grid')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('select[name="genre"]').value).toBe('Rock');
     });
 
+    expect(api.browseListeningTracks).toHaveBeenCalledWith('song', 'rOcK', 'progress', 1, 50);
+    expect(api.listAlbumPage).not.toHaveBeenCalled();
+    expect(api.listArtistPage).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('select[name="status"]').value).toBe('progress');
+    expect(fixture.nativeElement.querySelector('select[name="type"]').value).toBe('tracks');
+    expect(fixture.nativeElement.querySelector('app-track-grid')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-album-tile')).toBeNull();
+  });
+
+  it.each(['recent', 'progress', 'unplayed'])('honors a legacy %s status link', async (status) => {
+    const { api } = configure({ status });
+    const fixture = TestBed.createComponent(SearchPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(api.browseListeningTracks).toHaveBeenCalledWith('', '', status, 1, 50);
+    expect(api.listAlbumPage).not.toHaveBeenCalled();
+    expect(api.listArtistPage).not.toHaveBeenCalled();
+  });
+
+  it('preserves filters on submission and explicitly keeps an all-types selection', async () => {
+    configure({ query: 'jazz', type: 'all', genre: 'Rock', status: 'unplayed' });
     const fixture = TestBed.createComponent(SearchPage);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    await fixture.whenStable();
-    expect(browse).toHaveBeenCalledWith('', 'rOcK', 'unplayed', 1, 50);
-    const genreSelect = fixture.nativeElement.querySelector('select[name="genre"]') as HTMLSelectElement;
-    expect(genreSelect.value).toBe('Rock');
-    expect(genreSelect.classList.contains('genre-source--both')).toBe(true);
-    expect(genreSelect.querySelector('option[value="Jazz"]')?.classList.contains('genre-source--tags')).toBe(true);
-    expect(genreSelect.querySelector('option[value="Pop"]')?.textContent).toContain('Analyzed');
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    genreSelect.value = 'Pop';
-    genreSelect.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
     fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
     expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({
-      queryParams: { query: null, genre: 'Pop', status: 'unplayed' },
+      queryParams: { query: 'jazz', type: 'all', genre: 'Rock', status: 'unplayed' },
     }));
-    expect(fixture.nativeElement.textContent).toContain('Song');
-    expect(fixture.nativeElement.textContent).not.toContain('No tracks match these filters.');
-    expect(load).toHaveBeenCalledOnce();
-    expect(fixture.nativeElement.querySelector('.track-tile.now-playing')).not.toBeNull();
-    (fixture.nativeElement.querySelector('.track-tile-button') as HTMLButtonElement).click();
-    expect(play).toHaveBeenCalledWith([track], 0);
-
-    (fixture.nativeElement.querySelector('.track-menu-toggle') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    (fixture.nativeElement.querySelector('.track-submenu-trigger') as HTMLButtonElement).click();
-    await fixture.whenStable();
-    fixture.detectChanges();
-    (fixture.nativeElement.querySelector('.track-playlist-menu button') as HTMLButtonElement).click();
-    await fixture.whenStable();
-    expect(get).toHaveBeenCalledWith(5);
-    expect(update).toHaveBeenCalledWith({ ...playlist, tracks: [track] });
-
-    params.next(convertToParamMap({ status: 'progress' }));
-    await fixture.whenStable();
-    expect(browse).toHaveBeenLastCalledWith('', '', 'progress', 1, 50);
   });
 
-  it('shows the empty-search message when no tracks match', async () => {
-    TestBed.configureTestingModule({
-      imports: [SearchPage],
-      providers: [
-        provideRouter([]),
-        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({})) } },
-        { provide: MusicLibraryApi, useValue: {
-          browseListeningTracks: vi.fn().mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 50 }),
-          listGenreSources: vi.fn().mockResolvedValue([]),
-        } },
-        { provide: PlayerService, useValue: { play: vi.fn(), currentTrack: signal(null), isPlaying: signal(false) } },
-        { provide: PlaylistService, useValue: { playlists: signal([]), load: vi.fn().mockResolvedValue(undefined) } },
-      ],
-    });
-
+  it('submits updated track filters', async () => {
+    configure({ type: 'tracks' });
     const fixture = TestBed.createComponent(SearchPage);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('No tracks match these filters.');
-    expect(fixture.nativeElement.querySelector('.track-tile')).toBeNull();
+    await fixture.whenStable();
+    const genre = fixture.nativeElement.querySelector('select[name="genre"]') as HTMLSelectElement;
+    const status = fixture.nativeElement.querySelector('select[name="status"]') as HTMLSelectElement;
+    genre.value = 'Rock';
+    genre.dispatchEvent(new Event('change'));
+    status.value = 'recent';
+    status.dispatchEvent(new Event('change'));
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+    expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({
+      queryParams: { query: null, type: 'tracks', genre: 'Rock', status: 'recent' },
+    }));
   });
 
-  it('preserves a URL genre and reports errors if the genre list cannot load', async () => {
-    TestBed.configureTestingModule({
-      imports: [SearchPage],
-      providers: [
-        provideRouter([]),
-        { provide: ActivatedRoute, useValue: { queryParamMap: new BehaviorSubject(convertToParamMap({ genre: 'Rare genre' })) } },
-        { provide: MusicLibraryApi, useValue: {
-          browseListeningTracks: vi.fn().mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 50 }),
-          listGenreSources: vi.fn().mockRejectedValue(new Error('Offline')),
-        } },
-        { provide: PlayerService, useValue: { play: vi.fn(), currentTrack: signal(null), isPlaying: signal(false) } },
-        { provide: PlaylistService, useValue: { playlists: signal([]), load: vi.fn().mockResolvedValue(undefined) } },
-      ],
+  it('paginates filtered tracks without refetching other result types', async () => {
+    const { api } = configure({ type: 'all', status: 'progress' });
+    api.browseListeningTracks
+      .mockResolvedValueOnce({ items: [], totalCount: 75, page: 1 })
+      .mockResolvedValueOnce({ items: [], totalCount: 75, page: 2 });
+    const fixture = TestBed.createComponent(SearchPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.search-pagination')).not.toBeNull();
     });
+    const next = fixture.nativeElement.querySelector('.search-pagination button:last-child') as HTMLButtonElement;
+    expect(next.disabled).toBe(false);
+    next.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Page 2');
+    });
+    expect(api.browseListeningTracks).toHaveBeenLastCalledWith('', '', 'progress', 2, 50);
+    expect(api.listAlbumPage).toHaveBeenCalledTimes(1);
+    expect(api.listArtistPage).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.textContent).toContain('Page 2');
+  });
 
+  it('keeps album-only searches and reports genre loading failures', async () => {
+    const { api } = configure({ query: 'ambient', type: 'albums', genre: 'Rare genre' });
+    api.listGenreSources.mockRejectedValue(new Error('Offline'));
     const fixture = TestBed.createComponent(SearchPage);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+    expect(api.listAlbumPage).toHaveBeenCalledWith('ambient', 1, 50);
+    expect(api.browseListeningTracks).not.toHaveBeenCalled();
     expect(fixture.nativeElement.querySelector('select[name="genre"]').value).toBe('Rare genre');
-    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('Genres could not be loaded');
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
+      'Genres could not be loaded',
+    );
   });
 });
